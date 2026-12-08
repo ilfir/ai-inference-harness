@@ -104,6 +104,20 @@ function runningProfile() {
   return same ? same.name : null;
 }
 
+// Qwen 4 has no "medium" thinking effort (levels: high, low, off). The server maps it to low, but hide it so the
+// choice matches what the model does. The hint names the loaded model.
+function syncEffortOptions() {
+  const b = st && st.backend;
+  const prof = b && profiles.find((p) => p.name === b.profile);
+  const qwen4 = !!(prof && /^qwen4/.test(prof.alias || "")) && (b.engine || "llama") === "llama";
+  const sel = $("p-effort");
+  const med = [...sel.options].find((o) => o.value === "medium");
+  med.hidden = med.disabled = qwen4;
+  if (qwen4 && sel.value === "medium") sel.value = "low";
+  $("p-effort-hint").textContent = (qwen4 ? "Qwen 4 35B A3B reasoning effort: High, Low or Off. " : "Qwen3.8 reasoning effort. ") +
+    "Turning thinking on or off loads the model card's recommended sampling.";
+}
+
 // ---------------- dashboard ----------------
 async function refreshStatus() {
   try {
@@ -115,6 +129,7 @@ async function refreshStatus() {
     return;
   }
   const b = st.backend, m = st.memory;
+  syncEffortOptions();
   $("ctl-msg").textContent = "";
   if (b) {
     const ok = b.health === "ok", strata = b.engine === "strata";
