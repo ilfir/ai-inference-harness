@@ -48,6 +48,7 @@ if [ -n "${MMPROJ_FILE:-}" ]; then
 fi
 
 [ -n "${API_KEY:-}" ] && ARGS+=(--api-key "$API_KEY")
+[ -n "${CHAT_TEMPLATE_FILE:-}" ] && ARGS+=(--chat-template-file "$CHAT_TEMPLATE_FILE")
 
 # Server-wide thinking default (requests can still override via chat_template_kwargs).
 # Qwen3.8 template: reasoning_effort low | medium | xhigh (default); "off" disables thinking.

@@ -320,6 +320,8 @@ function renderSettings() {
     } else if (s.choices) {
       input = document.createElement("select");
       for (const o of s.choices) input.add(new Option(key === "CTX" ? Number(o).toLocaleString() : o === "" ? "engine default" : o, o));
+      // A value set in the profile file but missing from the list: show it rather than a blank select.
+      if (!s.choices.map(String).includes(String(s.value))) input.add(new Option(String(s.value) + " (from profile file)", s.value));
       input.value = String(s.value);
     } else {
       input = document.createElement("input");

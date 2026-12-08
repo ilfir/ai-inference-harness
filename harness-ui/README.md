@@ -83,7 +83,7 @@ Dashboard shows a banner when the running profile's settings changed.
 
 | Setting | Notes |
 |---|---|
-| Context size | 8k to 256k tokens. KV memory grows with it. |
+| Context size | 8k to 1M tokens (llama.cpp profiles; Strata 8k to 256k). KV memory grows with it. |
 | Parallel requests | Slots; they share the GPU. A long prompt on one slot slows replies on the others. |
 | MTP / draft length | Speculative decoding with the MTP head. Draft length 1 measured best. |
 | Default thinking effort | Server-wide `reasoning_effort` (low / medium / xhigh) or off, for clients like Goose. |

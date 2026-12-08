@@ -23,7 +23,7 @@ from harness import agent, backend, config, preflight, system
 
 # Editable profile settings: key -> (type, constraint, label, help)
 SETTINGS = {
-    "CTX": ("int", [8192, 16384, 32768, 65536, 131072, 262144], "Context size (tokens)",
+    "CTX": ("int", [8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576], "Context size (tokens)",
             "Maximum tokens per request. KV memory grows with it (~12 KB/token at q8_0)."),
     "PARALLEL": ("int", (1, 4), "Parallel requests",
                  "Requests served at once. They share the GPU, so each runs slower."),

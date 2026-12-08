@@ -118,8 +118,16 @@ The profiles live in [`inference/profiles/`](inference/profiles/). List them wit
 | `chat` | same | 32k | ✅ | ~53 GB |
 | `chat-nomtp` | same | 32k | – | ~50 GB (used as the watchdog's out-of-memory fallback) |
 | `baseline-27b` | Qwen3.8-27B UD-Q4_K_XL | 32k | – | ~22 GB (for comparison) |
+| `qwen4-35b-a3b` | Qwen 4 35B A3B Q4_K_M (35B MoE, 3B active) | 512k | ✅ | ~35 GB (estimate, unmeasured) |
 
 To add a model or change settings, copy a profile `.env` file and edit it. `serve.sh`, `download.sh` and the harness all read the same file. Flag details are in [`inference/README.md`](inference/README.md).
+
+**Qwen 4 35B A3B** is an additional, opt-in profile; the default is unchanged. Select it with `python3 -m harness download qwen4-35b-a3b` then `python3 -m harness restart qwen4-35b-a3b` (it replaces whatever runs on port 8080, Strata included; restart the production profile to switch back). `GET /v1/models` then lists `qwen4-35b-a3b`. It needs the llama.cpp build in `inference/LLAMA_CPP_COMMIT` (Qwen4 support landed in b12969).
+
+- **One model at a time.** The server answers with whatever profile is running, whatever `model` a request names. A client asking for `qwen3.8-flash-next` while this profile runs gets Qwen4; a request with no `model` works as before.
+- **Context** is 512k (`CTX=524288`; 1M is possible via `qwen4-35b-a3b.local.env`). The KV cache for all of it is allocated at start.
+- **Reasoning effort** levels are `xhigh`, `high`, `low` and `off`. `medium` (the UI's Medium) is mapped to `low` by a chat-template override ([`inference/templates/`](inference/templates/)), so no client gets an error. Thinking arrives in `reasoning_content` as for the other models.
+- Image input (`MMPROJ_*`) is off; video is not supported by the harness.
 
 ### Vision (image input)
 
