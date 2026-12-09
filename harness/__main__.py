@@ -63,16 +63,31 @@ def cmd_preflight(args):
     return 0 if preflight.ok(results) else 1
 
 
+def _gate(profile, backend_running):
+    """Run preflight and print it. True if the start may go ahead. Like inference/start.sh, a lone "free memory"
+    failure is tolerated: right after a stop the old server's cached pages still count as used although macOS
+    releases them when the GPU wires its memory. It is not tolerated if another big process is running."""
+    from . import preflight
+
+    results = preflight.run(profile, backend_running=backend_running)
+    print(preflight.render(results))
+    if preflight.ok(results):
+        return True
+    fails = [r for r in results if r[0] == preflight.FAIL]
+    others = any(r[1] == "large processes" for r in results)
+    if all(r[1] == "free memory" for r in fails) and not others:
+        print("\nonly the free-memory check failed (stale file cache); starting anyway")
+        return True
+    print("\npreflight failed; fix the ❌ items or pass --force")
+    return False
+
+
 def cmd_serve(args):
-    from . import backend, preflight
+    from . import backend
 
     profile = config.load_profile(args.profile)
-    if not args.force:
-        results = preflight.run(profile, backend_running=bool(backend.running()))
-        print(preflight.render(results))
-        if not preflight.ok(results):
-            print("\npreflight failed; fix the ❌ items or pass --force")
-            return 1
+    if not args.force and not _gate(profile, bool(backend.running())):
+        return 1
     try:
         backend.start(profile, wait=not args.no_wait, timeout=args.timeout)
     except RuntimeError as e:
@@ -91,10 +106,22 @@ def cmd_stop(args):
 def cmd_restart(args):
     from . import backend
 
-    name = args.profile or backend.state().get("profile", config.DEFAULT_PROFILE)
+    cur = backend.state().get("profile", config.DEFAULT_PROFILE)
+    name = args.profile or cur
+    profile = config.load_profile(name)
+    # Check first: if the new profile cannot start, leave what is running alone.
+    if not args.force and not _gate(profile, True):
+        return 1
+    was_running = bool(backend.running())
     backend.stop()
     args.profile = name
-    return cmd_serve(args)
+    args.force = True   # already checked above; the stop frees memory
+    rc = cmd_serve(args)
+    if rc and was_running and name != cur:
+        print("start failed; restoring profile %s" % cur)
+        args.profile = cur
+        cmd_serve(args)
+    return rc
 
 
 def cmd_status(args):

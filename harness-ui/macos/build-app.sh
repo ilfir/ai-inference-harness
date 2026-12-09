@@ -36,6 +36,11 @@ rsync -a --exclude '__pycache__' --exclude '*.pyc' --exclude '.DS_Store' --exclu
 rsync -a --exclude '__pycache__' --exclude '*.pyc' --exclude '.DS_Store' --exclude '*.local.env' \
   "$REPO/harness" "$REPO/inference" "$REPO/client" "$RES/"
 
+# The app copies its harness to the host only if the host's git checkout does not already contain this commit.
+if [ -z "$(git -C "$REPO" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+  git -C "$REPO" rev-parse HEAD > "$RES/BUILD_COMMIT" 2>/dev/null || rm -f "$RES/BUILD_COMMIT"
+fi
+
 VERSION="$(git -C "$REPO" describe --always --dirty 2>/dev/null || echo dev)"
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

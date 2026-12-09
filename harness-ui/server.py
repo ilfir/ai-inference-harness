@@ -299,8 +299,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(run_op("stop", timeout=150))
             if path == "/api/restart":
                 b = self._body()
-                run_op("stop", timeout=150)
                 ensure_synced(force=True)
+                # Check before stopping: if the new profile cannot start, leave what is running alone.
+                if not b.get("force"):
+                    if is_strata(b.get("profile", "")):
+                        pf = run_op("strata_preflight", {"profile": b["profile"], "env": STRATA.env(b["profile"])}, timeout=120)
+                    else:
+                        pf = run_op("preflight", b, timeout=120)
+                    fails = [r for r in pf["results"] if r[0] == "FAIL"]
+                    if fails and not all(r[1] == "free memory" for r in fails):
+                        return self._json({"started": False, "preflight": pf["results"]})
+                run_op("stop", timeout=150)
                 return self._json(start_backend(b))
             if path == "/api/release":
                 return self._json(run_op("release_llama"))

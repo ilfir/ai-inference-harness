@@ -111,8 +111,11 @@ function syncEffortOptions() {
   const prof = b && profiles.find((p) => p.name === b.profile);
   const qwen4 = !!(prof && /^qwen4/.test(prof.alias || "")) && (b.engine || "llama") === "llama";
   const sel = $("p-effort");
-  const med = [...sel.options].find((o) => o.value === "medium");
-  med.hidden = med.disabled = qwen4;
+  // <option hidden>/disabled still shows in WebKit's popup menu, so take the option out and put it back.
+  if (!syncEffortOptions.med) syncEffortOptions.med = [...sel.options].find((o) => o.value === "medium");
+  const med = syncEffortOptions.med;
+  if (qwen4 && med.parentNode) med.remove();
+  else if (!qwen4 && !med.parentNode) sel.insertBefore(med, sel.querySelector('option[value="low"]'));
   if (qwen4 && sel.value === "medium") sel.value = "low";
   $("p-effort-hint").textContent = (qwen4 ? "Qwen 4 35B A3B reasoning effort: High, Low or Off. " : "Qwen3.8 reasoning effort. ") +
     "Turning thinking on or off loads the model card's recommended sampling.";
