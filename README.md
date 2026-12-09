@@ -118,7 +118,7 @@ The profiles live in [`inference/profiles/`](inference/profiles/). List them wit
 | `chat` | same | 32k | ✅ | ~53 GB |
 | `chat-nomtp` | same | 32k | – | ~50 GB (used as the watchdog's out-of-memory fallback) |
 | `baseline-27b` | Qwen3.8-27B UD-Q4_K_XL | 32k | – | ~22 GB (for comparison) |
-| `qwen4-35b-a3b` | Qwen 4 35B A3B Q4_K_M (35B MoE, 3B active) | 512k | ✅ | ~35 GB (estimate, unmeasured) |
+| `qwen4-35b-a3b` | Qwen 4 35B A3B Q4_K_M (35B MoE, 3B active) | 512k | ✅ | ~36 GB (measured) |
 
 To add a model or change settings, copy a profile `.env` file and edit it. `serve.sh`, `download.sh` and the harness all read the same file. Flag details are in [`inference/README.md`](inference/README.md).
 

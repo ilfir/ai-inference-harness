@@ -428,3 +428,19 @@ copy it into `docs/` of a checkout of `main` at `c8ff2b9` or later. Order of wor
 Notes for the other machine:
 - On this Mac's network huggingface.co is blocked for scripts (Zscaler 403); a normal network or a browser works.
 - The Studio (192.168.1.49) was unreachable from this network.
+
+## 8. Live test results (2026-12-08, Studio, llama.cpp v1.1.1 `1579b02`)
+
+- Baseline `default` on the new build: decode 33.7 tok/s mean, MTP 72-98%, wired 52.2 GB: no regression.
+- Preflight fails only on "n-gram table shard" (as predicted). Started with `--force`: loaded in ~12 s, **wired 34.6 GB
+  idle, 35.8 GB after a 322k-token prompt** (no growth, no extra swap). `GPU_BUDGET_GB` set to 40. The shard check is
+  therefore a false alarm for this layout; relaxing it is still open (a code change, not made).
+- `/v1/models` lists `qwen4-35b-a3b`; requests with no `model` and with `qwen3.8-flash-next` both answer from Qwen4.
+- Efforts xhigh / low / medium (acts as low) / off all return 200; reasoning lengths order as expected; `<think>` never
+  leaks into `content`; tool calls and streaming work.
+- **Template fix found in testing:** the stock template raises on conflicting settings (500). That broke
+  `enable_thinking:false` whenever a server-wide `REASONING_EFFORT=low` is set (the Mac app writes one) and a plain
+  `reasoning_effort:"off"` (llama-server adds `enable_thinking:true`). The override template now lets "off" /
+  `enable_thinking:false` win instead of raising. Unknown levels still return an error.
+- Speed: decode 63.8 tok/s short prompt (MTP 72-90%); 45.5 tok/s with a 140k prompt (prefill 713 tok/s, 196 s);
+  35.7 tok/s with a 322k prompt (prefill 639 tok/s, 504 s). No CPU-fallback cliff.

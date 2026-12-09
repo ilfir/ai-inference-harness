@@ -20,7 +20,7 @@ This folder holds the backend: `llama-server` from llama.cpp, built with Metal a
 | `chat` | same | 32k | Q8_0 head | ~53 GB |
 | `chat-nomtp` | same | 32k | — (watchdog fallback after OOM) | ~50 GB |
 | `baseline-27b` | Qwen3.8-27B UD-Q4_K_XL | 32k | — | ~22 GB |
-| `qwen4-35b-a3b` | Qwen4-35B-A3B Q4_K_M (ggml-org GGUF) | 512k | Q8_0 head | ~35 GB (estimate) |
+| `qwen4-35b-a3b` | Qwen4-35B-A3B Q4_K_M (ggml-org GGUF) | 512k | Q8_0 head | ~36 GB (measured) |
 
 ## Flags that matter for running a larger-than-RAM model
 

@@ -101,18 +101,12 @@
 {%- if reasoning_effort is not none and reasoning_effort not in ('xhigh', 'high', 'low', 'off') -%}
     {{- raise_exception('Unexpected reasoning effort ' ~ reasoning_effort ~ '. Supported efforts are xhigh, high, low and off.') -}}
 {%- endif -%}
-{%- if enable_thinking is none -%}
-    {%- set effort = reasoning_effort if reasoning_effort is not none else 'high' -%}
-{%- elif enable_thinking -%}
-    {%- if reasoning_effort == 'off' -%}
-        {{- raise_exception('Conflicting thinking settings: enable_thinking=true with reasoning_effort=off.') -}}
-    {%- endif -%}
-    {%- set effort = reasoning_effort if reasoning_effort is not none else 'high' -%}
-{%- else -%}
-    {%- if reasoning_effort is not none and reasoning_effort != 'off' -%}
-        {{- raise_exception('Conflicting thinking settings: enable_thinking=false with reasoning_effort=' ~ reasoning_effort ~ '.') -}}
-    {%- endif -%}
+{#- harness: conflicting settings no longer raise. A client that turns thinking off (enable_thinking=false) or an effort
+    of "off" wins over a server-wide default effort (REASONING_EFFORT) or the enable_thinking=true llama-server adds. -#}
+{%- if reasoning_effort == 'off' or enable_thinking is false -%}
     {%- set effort = 'off' -%}
+{%- else -%}
+    {%- set effort = reasoning_effort if reasoning_effort is not none else 'high' -%}
 {%- endif -%}
 {%- set preserve_thinking = preserve_thinking | default(true) -%}
 {%- if preserve_thinking is not none and preserve_thinking is not boolean -%}
