@@ -39,13 +39,15 @@ def _model(profile):
     arch = meta.get("general.architecture", "?")
     results.append((PASS, "model files", "%d shard(s), %.1f GB, arch %s" % (len(shards), size_gb, arch)))
 
-    # The n-gram table must sit alone in its shard, or Metal wires it together with the weights.
+    # Ideally the n-gram table sits alone in its shard so Metal never wires it with the weights.
     for i, (_, tensors) in enumerate(headers):
         names = [t[0] for t in tensors]
         if TABLE_TENSOR in names and len(names) > 1:
-            results.append((FAIL, "n-gram table shard",
-                            "shard %d mixes the table with %d other tensors; it would be wired and OOM"
-                            % (i + 1, len(names) - 1)))
+            # serve.sh passes -lzm on, which loads the table per tensor from SSD even in a mixed shard
+            # (ggml-org Qwen4 GGUF: measured 35.8 GB wired at 512k context, 2026-12-08). A warning, not a failure.
+            results.append((WARN, "n-gram table shard",
+                            "shard %d mixes the table with %d other tensors; relies on -lzm lazy loading (verified "
+                            "on the Qwen4 GGUF); watch wired memory on a new model" % (i + 1, len(names) - 1)))
             break
         if TABLE_TENSOR in names:
             table_gb = shards[i].stat().st_size / 1e9
