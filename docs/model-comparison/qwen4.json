@@ -1,0 +1,83 @@
+[
+ {
+  "ex": "logic puzzle",
+  "run": 1,
+  "correct": true,
+  "got": "EDBAC",
+  "want": "EDBAC",
+  "tokens": 548,
+  "secs": 9.1
+ },
+ {
+  "ex": "logic puzzle",
+  "run": 2,
+  "correct": true,
+  "got": "EDBAC",
+  "want": "EDBAC",
+  "tokens": 876,
+  "secs": 13.6
+ },
+ {
+  "ex": "logic puzzle",
+  "run": 3,
+  "correct": true,
+  "got": "EDBAC",
+  "want": "EDBAC",
+  "tokens": 840,
+  "secs": 12.8
+ },
+ {
+  "ex": "coding: merge_intervals",
+  "run": 1,
+  "correct": true,
+  "got": "PASS",
+  "want": null,
+  "tokens": 277,
+  "secs": 4.6
+ },
+ {
+  "ex": "coding: merge_intervals",
+  "run": 2,
+  "correct": true,
+  "got": "PASS",
+  "want": null,
+  "tokens": 489,
+  "secs": 8.0
+ },
+ {
+  "ex": "coding: merge_intervals",
+  "run": 3,
+  "correct": true,
+  "got": "PASS",
+  "want": null,
+  "tokens": 436,
+  "secs": 7.2
+ },
+ {
+  "ex": "counting: distinct digits sum 20",
+  "run": 1,
+  "correct": false,
+  "got": 312,
+  "want": 360,
+  "tokens": 4025,
+  "secs": 62.5
+ },
+ {
+  "ex": "counting: distinct digits sum 20",
+  "run": 2,
+  "correct": true,
+  "got": 360,
+  "want": 360,
+  "tokens": 7752,
+  "secs": 120.7
+ },
+ {
+  "ex": "counting: distinct digits sum 20",
+  "run": 3,
+  "correct": true,
+  "got": 360,
+  "want": 360,
+  "tokens": 2924,
+  "secs": 45.2
+ }
+]
