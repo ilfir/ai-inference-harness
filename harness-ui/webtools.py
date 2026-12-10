@@ -199,7 +199,11 @@ def fetch_url(url, max_chars=12000):
     else:
         title, text = "", body
     truncated = len(text) > max_chars
-    return {"url": final, "title": title, "text": text[:max_chars], "truncated": truncated}
+    out = {"url": final, "title": title, "text": text[:max_chars], "truncated": truncated}
+    if re.search(r"(^|\.)facebook\.com$", u.hostname, re.I) and "/marketplace/item/" in u.path:
+        out["note"] = ("Facebook hides Marketplace listings behind a login wall, so this text is likely incomplete. "
+                       "If the facebook-marketplace skill is available, load it and read the listing with it.")
+    return out
 
 
 def call(name, arguments):

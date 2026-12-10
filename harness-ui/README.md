@@ -188,6 +188,12 @@ With it on, the system prompt lists each skill's name and description and the mo
 Skills are code that runs with your user's rights, so only install ones you trust. The first one wired up is
 `youtube-transcript`: paste a YouTube link and ask for a summary or the transcript.
 
+`facebook-marketplace` (in `~/.agents/skills`) reads Marketplace listings, which `fetch_url` can't because of
+Facebook's login wall. It opens the listing in Playwright's Chromium (hidden) with its own saved profile. Sign in once
+in Terminal with `uv run ~/.agents/skills/facebook-marketplace/scripts/login.py`, or add `--copy-car-search` to reuse
+the Car Search app's sign-in. It only accepts `facebook.com/marketplace/item/<id>` links. When `fetch_url` is given
+one of those links, its result tells the model to use the skill.
+
 ## Folder access
 
 A chat can be given one folder on this Mac that the model may read and save files in. On the Chat tab, the folder bar above the message box: **Choose
