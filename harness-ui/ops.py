@@ -301,6 +301,7 @@ def _running_flags(pid):
         if m:
             flags[key] = m.group(1)
     flags["mtp"] = "draft-mtp" in args
+    flags["vision"] = "--mmproj" in args   # projector loaded: chat requests may carry images
     flags["auth"] = "--api-key" in args
     if '"enable_thinking":false' in args:
         flags["effort"] = "off"

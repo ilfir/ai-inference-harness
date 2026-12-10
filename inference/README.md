@@ -20,7 +20,7 @@ This folder holds the backend: `llama-server` from llama.cpp, built with Metal a
 | `chat` | same | 32k | Q8_0 head | ~53 GB |
 | `chat-nomtp` | same | 32k | — (watchdog fallback after OOM) | ~50 GB |
 | `baseline-27b` | Qwen3.8-27B UD-Q4_K_XL | 32k | — | ~22 GB |
-| `qwen4-35b-a3b` | Qwen4-35B-A3B Q4_K_M (ggml-org GGUF) | 512k | Q8_0 head | ~36 GB (measured) |
+| `qwen4-35b-a3b` | Qwen4-35B-A3B Q4_K_M (ggml-org GGUF) + 0.6 GB mmproj (images) | 512k | Q8_0 head | ~36 GB text-only (measured) + projector |
 
 ## Flags that matter for running a larger-than-RAM model
 
@@ -47,7 +47,9 @@ inference/download.sh vision      # fetches only the 0.9 GB projector if the wei
 inference/serve.sh vision         # or: python3 -m harness serve vision
 ```
 
-`harness preflight vision` checks that the projector exists and is a `clip` mmproj with a vision encoder. After start, `GET /v1/models` lists `image` under `input_modalities`. Send images as OpenAI-style `image_url` parts (data URLs work). The watchdog's OOM fallback for this profile is `chat-nomtp`, which is text-only.
+`qwen4-35b-a3b` also loads its projector (`mmproj-Qwen4-35B-A3B-Q8_0.gguf`, 0.6 GB, from the same ggml-org repo; projector type `qwen3vl_merger`). `inference/download.sh qwen4-35b-a3b` fetches only the projector when the weights are already there.
+
+`harness preflight vision` (or `qwen4-35b-a3b`) checks that the projector exists and is a `clip` mmproj with a vision encoder. After start, `GET /v1/models` lists `image` under `input_modalities`. Send images as OpenAI-style `image_url` parts (data URLs work). The watchdog's OOM fallback for this profile is `chat-nomtp`, which is text-only.
 
 ## Updating llama.cpp
 

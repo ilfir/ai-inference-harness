@@ -125,6 +125,7 @@ function syncEffortOptions() {
 async function refreshStatus() {
   try {
     st = await api("/api/status");
+    syncAttach();
   } catch (e) {
     $("hdr-dot").className = "dot bad";
     $("d-state").textContent = "unreachable";
@@ -434,9 +435,10 @@ let gen = null;
 
 const newChatId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-function addMsg(role, text, error) {
+function addMsg(role, text, error, images) {
   const div = document.createElement("div");
   div.className = "msg " + role;
+  if (images && images.length) div.append(imageRow(images));
   const body = document.createElement("div");
   div.append(body);
   setBody(body, role, text, error);
@@ -521,7 +523,7 @@ function addMeta(div, text) {
 
 // Redraw a saved message (thinking collapsed, tool lines, stats).
 function renderMsg(m) {
-  const { div, body } = addMsg(m.role, m.content, m.error);
+  const { div, body } = addMsg(m.role, m.content, m.error, m.images);
   if (m.role !== "assistant") return;
   if (m.reasoning) {
     const d = document.createElement("details");
@@ -662,15 +664,23 @@ async function deleteChat(id, title) {
 
 async function send() {
   const text = $("chat-text").value.trim();
-  if (!text || gen) return;
+  if ((!text && !attachments.length) || gen) return;
+  if (attachments.length && !visionOK()) return toast("The running model can't read images. Start a profile with vision, such as qwen4-35b-a3b.", true);
+  if (attachments.some((a) => !a.id)) return toast("Still preparing the image…");
+  const images = attachments.map((a) => a.id);
+  attachments = []; renderAttachments();
   $("chat-text").value = "";
   if (!chatId) chatId = newChatId();
   const id = chatId, history = chatHistory, folder = chatFolder;
-  addMsg("user", text);
-  history.push({ role: "user", content: text });
+  addMsg("user", text, null, images);
+  history.push(images.length ? { role: "user", content: text, images } : { role: "user", content: text });
   saveChat(id, history, folder);
+  // Images go as ids; the server turns them into image_url parts. A text-only model gets a note instead.
+  const vision = visionOK();
   const messages = ($("p-system").value.trim() ? [{ role: "system", content: $("p-system").value.trim() }] : [])
-    .concat(history.map(({ role, content }) => ({ role, content })));
+    .concat(history.map(({ role, content, images: ims }) => !ims || !ims.length ? { role, content }
+      : vision ? { role, content, images: ims }
+      : { role, content: (content ? content + "\n\n" : "") + "[" + ims.length + " image(s) omitted: the running model can't read images]" }));
   const effort = $("p-effort").value;
   const body = {
     messages, temperature: +$("p-temp").value, top_p: +$("p-topp").value, top_k: +$("p-topk").value,
@@ -756,6 +766,97 @@ async function send() {
   saveChat(id, history, folder);
   if (chatId === id) scrollLog();
 }
+
+// ---- images: attach (button, paste, drop), shrink in the browser, upload, send as ids ----
+// Images cost context and prefill, not memory: the long edge is capped so a photo stays ~1600 tokens.
+const IMAGE_MAX_EDGE = 1280;
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+let attachments = [];   // [{preview, id}] for the next message; id is null while uploading
+
+const visionOK = () => !!(st && st.backend && st.backend.flags && st.backend.flags.vision);
+
+function syncAttach() {
+  const ok = visionOK();
+  $("chat-image").disabled = !ok;
+  $("chat-image").title = ok ? "Attach images (or paste / drop them here)"
+    : "The running model can't read images. Start a profile with vision, such as qwen4-35b-a3b.";
+}
+
+function imageRow(ids) {
+  const row = document.createElement("div"); row.className = "msg-images";
+  for (const imageId of ids) {
+    const img = document.createElement("img");
+    img.src = "/api/images/" + encodeURIComponent(imageId); img.alt = "Attached image"; img.loading = "lazy";
+    img.onclick = () => img.classList.toggle("zoom");
+    row.append(img);
+  }
+  return row;
+}
+
+async function shrinkImage(file) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, IMAGE_MAX_EDGE / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(bmp.width * scale)); c.height = Math.max(1, Math.round(bmp.height * scale));
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);   // transparent PNGs: white, not black
+  ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close && bmp.close();
+  return c.toDataURL("image/jpeg", 0.88);
+}
+
+async function addImages(files) {
+  files = [...files].filter((f) => IMAGE_TYPES.includes(f.type));
+  if (!files.length) return toast("Only JPEG, PNG, WebP or GIF images can be attached.", true);
+  if (!visionOK()) return toast("The running model can't read images. Start a profile with vision, such as qwen4-35b-a3b.", true);
+  for (const f of files) {
+    const a = { preview: null, id: null };
+    try {
+      a.preview = await shrinkImage(f);
+      attachments.push(a); renderAttachments();
+      a.id = (await api("/api/images", { body: { data: a.preview } })).id;
+    } catch (e) {
+      attachments = attachments.filter((x) => x !== a);
+      toast("Could not attach " + (f.name || "image") + ": " + e.message, true);
+    }
+    renderAttachments();
+  }
+}
+
+function renderAttachments() {
+  const strip = $("chat-attach");
+  strip.replaceChildren();
+  strip.classList.toggle("hidden", !attachments.length);
+  for (const a of attachments) {
+    const t = document.createElement("div"); t.className = "thumb" + (a.id ? "" : " busy");
+    const img = document.createElement("img"); img.src = a.preview; img.alt = "Image to send";
+    const x = document.createElement("button"); x.textContent = "✕"; x.title = "Remove";
+    x.onclick = () => { attachments = attachments.filter((y) => y !== a); renderAttachments(); };
+    t.append(img, x); strip.append(t);
+  }
+}
+
+$("chat-image").onclick = () => $("chat-file").click();
+$("chat-file").onchange = (e) => { addImages(e.target.files); e.target.value = ""; };
+$("chat-text").addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData && e.clipboardData.files) || []].filter((f) => f.type.startsWith("image/"));
+  if (files.length) { e.preventDefault(); addImages(files); }
+});
+// Dropping a file anywhere would otherwise navigate the page to it; over the chat it attaches the images.
+const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+window.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener("drop", (e) => { if (hasFiles(e)) e.preventDefault(); });
+{
+  const zone = document.querySelector(".chat-main");
+  let depth = 0;
+  zone.addEventListener("dragenter", (e) => { if (hasFiles(e)) { depth++; zone.classList.add("dropping"); } });
+  zone.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; zone.classList.remove("dropping"); } });
+  zone.addEventListener("drop", (e) => {
+    depth = 0; zone.classList.remove("dropping");
+    if (hasFiles(e)) { e.preventDefault(); addImages(e.dataTransfer.files); }
+  });
+}
+syncAttach();
 
 // ---- folder access: one folder per chat that the model may list, search and read ----
 function showFolder() {

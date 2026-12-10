@@ -145,6 +145,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         a.beginSheetModal(for: window) { r in completionHandler(r == .alertFirstButtonReturn) }
     }
 
+    // <input type="file"> (attach images in the chat). WKWebView shows no file dialog without this.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let p = NSOpenPanel()
+        p.canChooseFiles = true
+        p.canChooseDirectories = false
+        p.allowsMultipleSelection = parameters.allowsMultipleSelection
+        p.allowedContentTypes = [.image]
+        p.beginSheetModal(for: window) { r in completionHandler(r == .OK ? p.urls : nil) }
+    }
+
     // The page asks for a folder the chat may read (window.webkit.messageHandlers.pickFolder.postMessage({token,
     // start})); the chosen path goes back through window.onFolderPicked(path, token). The server then reads files
     // from it, so no sandbox bookmark is needed.

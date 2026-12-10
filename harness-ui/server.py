@@ -32,6 +32,7 @@ sys.path.insert(0, str(REPO))
 from harness import bench, remote  # noqa: E402
 
 import filetools  # noqa: E402
+import images  # noqa: E402
 import skills  # noqa: E402
 import strata  # noqa: E402
 import webtools  # noqa: E402
@@ -40,6 +41,7 @@ from chats import MAX_CHATS, ChatStore  # noqa: E402
 STATIC = UI / "static"
 SETTINGS_FILE = Path(os.environ.get("AIH_UI_SETTINGS") or UI / "settings.json")
 CHATS = ChatStore(os.environ.get("AIH_UI_CHATS") or SETTINGS_FILE.parent / "chats.json")
+IMAGES = images.ImageStore(CHATS.path.parent / "chat-images")   # files the chats' `images` ids point to
 LAYOUT_FILE = SETTINGS_FILE.parent / "ui-layout.json"   # chat panel widths; the app's port changes each launch, so not localStorage
 STRATA = strata.Store(UI / "strata-profiles", SETTINGS_FILE.parent / "strata-overrides.json")
 DEFAULT_STRATA_HOME = "~/ai-inference-strata"
@@ -216,6 +218,14 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _bytes(self, data, mime):
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=31536000, immutable")   # ids are content hashes
+        self.end_headers()
+        self.wfile.write(data)
+
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
         return json.loads(self.rfile.read(n) or b"{}") if n else {}
@@ -342,6 +352,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"path": filetools.check(self._body().get("path", ""))})
             if path == "/api/folder/pick" and method == "POST":
                 return self._json(pick_folder(self._body().get("path", "")))
+            if path == "/api/images" and method == "POST":
+                return self._json({"id": IMAGES.save(self._body().get("data", ""))})
+            if path.startswith("/api/images/") and method == "GET":
+                image_id = path.rsplit("/", 1)[1]
+                try:
+                    return self._bytes(IMAGES.path(image_id).read_bytes(), IMAGES.mime(image_id))
+                except KeyError:
+                    return self._json({"error": "image not found"}, 404)
             if path == "/api/chats" and method == "GET":
                 return self._json({"chats": CHATS.list(), "max": MAX_CHATS})
             if path.startswith("/api/chats/"):
@@ -351,9 +369,11 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json(CHATS.get(chat_id))
                     if method == "POST":
                         summary, pruned = CHATS.save(chat_id, self._body())
+                        IMAGES.gc(CHATS.image_ids())
                         return self._json({"chat": summary, "pruned": pruned})
                     if method == "DELETE":
                         CHATS.delete(chat_id)
+                        IMAGES.gc(CHATS.image_ids())
                         return self._json({"ok": True})
                 except KeyError:
                     return self._json({"error": "chat not found"}, 404)
@@ -420,6 +440,7 @@ class Handler(BaseHTTPRequestHandler):
             max_rounds = 0
         max_rounds = min(max(max_rounds, 0), self.MAX_TOOL_ROUNDS_CAP) or self.MAX_TOOL_ROUNDS
         body["stream"] = True
+        body["messages"] = IMAGES.to_model(body.get("messages") or [])   # attached image ids -> image_url parts
         tools, hints = [], []
         if web:
             tools += webtools.TOOLS

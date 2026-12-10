@@ -127,7 +127,7 @@ To add a model or change settings, copy a profile `.env` file and edit it. `serv
 - **One model at a time.** The server answers with whatever profile is running, whatever `model` a request names. A client asking for `qwen3.8-flash-next` while this profile runs gets Qwen4; a request with no `model` works as before.
 - **Context** is 512k (`CTX=524288`; 1M is possible via `qwen4-35b-a3b.local.env`). The KV cache for all of it is allocated at start.
 - **Reasoning effort** levels are `xhigh`, `high`, `low` and `off`. `medium` (the UI's Medium) is mapped to `low` by a chat-template override ([`inference/templates/`](inference/templates/)), so no client gets an error. Thinking arrives in `reasoning_content` as for the other models.
-- Image input (`MMPROJ_*`) is off; video is not supported by the harness.
+- **Image input** is on: the profile loads its 0.6 GB vision projector (`MMPROJ_*`). A server started before the projector was added stays text-only until you restart it (`python3 -m harness $H restart qwen4-35b-a3b`, or **Restart** on the app's Dashboard). Video is not supported by the harness.
 
 ### Vision (image input)
 
@@ -163,7 +163,7 @@ IMG=$(base64 -i photo.jpg); curl -s http://192.168.1.49:8080/v1/chat/completions
 python3 -m harness $H restart default
 ```
 
-The bundled clients (`harness chat`, harness-ui, harness-ios) send text only for now; use the API, or any OpenAI-compatible client with image support, to send pictures. For grounding tasks (coordinates, boxes) set `IMAGE_MIN_TOKENS=1024` in `inference/profiles/vision.env`, as llama.cpp recommends for Qwen-VL.
+The desktop app (harness-ui) can attach images in Chat when the running profile has vision (`vision` or `qwen4-35b-a3b`). `harness chat` and harness-ios send text only; use the API, or any OpenAI-compatible client with image support, from those. For grounding tasks (coordinates, boxes) set `IMAGE_MIN_TOKENS=1024` in `inference/profiles/vision.env`, as llama.cpp recommends for Qwen-VL.
 
 ---
 

@@ -3,7 +3,7 @@
 Stored next to the connection settings (in the app: ~/Library/Application Support/AI Harness/chats.json).
 Each chat is {id, title, created, updated, folder, messages}; folder is the directory the model may read
 (empty for none); messages keep what the UI needs to redraw them (role, content, and for replies the thinking
-text, tool lines and the stats line).
+text, tool lines and the stats line; user messages may carry `images`, ids of files in images.py's store).
 """
 
 import json
@@ -79,6 +79,12 @@ class ChatStore:
             self._write(chats)
             return self._summary(chat), pruned
 
+    def image_ids(self):
+        """Every image id any saved chat refers to (message `images`)."""
+        with self.lock:
+            return {str(i) for c in self._load() for m in c.get("messages", [])
+                    if isinstance(m, dict) for i in (m.get("images") or [])}
+
     def delete(self, chat_id):
         with self.lock:
             chats = self._load()
@@ -93,4 +99,6 @@ def _title(messages):
         if isinstance(m, dict) and m.get("role") == "user" and m.get("content"):
             t = " ".join(str(m["content"]).split())
             return t if len(t) <= 60 else t[:57].rstrip() + "…"
+        if isinstance(m, dict) and m.get("role") == "user" and m.get("images"):
+            return "Image"
     return "New chat"

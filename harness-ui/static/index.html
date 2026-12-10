@@ -124,7 +124,10 @@
             <button id="p-folder-pick" title="Lets the model list, search, read and save files in that folder and its subfolders. This runs on this Mac; the folder is saved with the chat.">Choose folder…</button>
             <button id="p-folder-clear" class="hidden">Remove</button>
           </div>
+          <div id="chat-attach" class="attach-strip hidden"></div>
           <div class="chat-input">
+            <input type="file" id="chat-file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
+            <button id="chat-image" class="attach-btn" title="Attach images (or paste / drop them here)">🖼️</button>
             <textarea id="chat-text" rows="3" placeholder="Message… (Enter to send, Shift+Enter for a new line)"></textarea>
             <div class="col">
               <button id="chat-send" class="primary">Send</button>

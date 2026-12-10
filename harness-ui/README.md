@@ -67,6 +67,12 @@ web tool calls and stats line). The **History** column on the Chat tab lists the
   switch chats or start a new one while a reply is streaming: it keeps going in the background (marked
   "replying" in the list) and is there when you come back. The backend answers one request at a time, so Send
   in another chat waits until that reply finishes or you press **Stop**.
+- **Images**: with a vision profile running (`vision`, `qwen4-35b-a3b`), attach images with the 🖼️ button, by
+  pasting or by dropping them on the chat. They are shrunk to 1280 px on the long edge (about 1600 context tokens
+  at most) and saved in `chat-images/` next to `chats.json`; chats refer to them by id. The button is off while the
+  running server has no projector: if the profile has vision but the button is off, **Restart** it on the
+  Dashboard (a server started before the projector was added keeps running text-only). Files no chat uses are
+  removed after a day.
 - **×** on a chat deletes it after a confirmation.
 - At most **20** chats are kept. When a 21st is saved, the least recently used one is removed.
 
