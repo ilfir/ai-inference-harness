@@ -1,0 +1,21 @@
+Build a polished, self-contained single-page HTML animation of a car driving down a scenic road.
+
+Requirements:
+- Return one complete `index.html` file only.
+- Use only HTML, CSS, and vanilla JavaScript.
+- No external libraries, images, fonts, or assets.
+- Fill the entire browser viewport with a responsive animated landscape.
+- Show a side-view car near the lower center. Keep the car mostly stationary while the road and scenery move from right to left to create the illusion of driving.
+- Animate spinning wheels, subtle suspension bounce, and a soft moving shadow beneath the car.
+- Include a bright sun with a gentle glow, several flying birds, and occasional fluffy clouds drifting through the sky at varied speeds.
+- Add layered parallax scenery such as distant hills, trees, grass, roadside signs, and dashed road markings.
+- Use CSS shapes, gradients, pseudo-elements, and inline SVG where useful.
+- Randomly generate clouds and roadside scenery at natural intervals so the animation does not feel repetitive.
+- Keep motion smooth using `requestAnimationFrame` and GPU-friendly transforms.
+- Respect `prefers-reduced-motion` by displaying a calm, mostly static version.
+- Add a small accessible control in the corner to pause or resume the animation.
+- Use cheerful colors, clean visual composition, and subtle depth.
+- Ensure there are no scrollbars and the scene works on both desktop and mobile.
+- Organize the code clearly with concise comments.
+
+Output only the finished HTML code, beginning with `<!DOCTYPE html>`.

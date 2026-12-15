@@ -31,6 +31,7 @@ sys.path.insert(0, str(REPO))
 
 from harness import bench, remote  # noqa: E402
 
+import codemode  # noqa: E402
 import filetools  # noqa: E402
 import images  # noqa: E402
 import skills  # noqa: E402
@@ -159,8 +160,13 @@ def start_backend(body):
     return run_op("start", body, timeout=120)
 
 
-def run_tool(name, arguments, folder):
-    """Run one web or file tool call. Returns (json string for the model, parsed dict, one-line summary)."""
+def run_tool(name, arguments, folder, inner=None):
+    """Run one web or file tool call. Returns (json string for the model, parsed dict, one-line summary).
+    inner: in code mode, the names of the tools an execute_code snippet may call."""
+    if name in codemode.NAMES and inner:
+        result = codemode.call(arguments, lambda n, a: run_tool(n, a, folder)[1], inner)
+        parsed = json.loads(result)
+        return result, parsed, codemode.summary(parsed)
     if name in filetools.NAMES:
         if not folder:
             result = json.dumps({"error": "this chat has no folder access"})
@@ -429,6 +435,8 @@ class Handler(BaseHTTPRequestHandler):
         web = bool(body.pop("web", False))
         folder = body.pop("folder", "") or ""
         use_skills = bool(body.pop("skills", False)) and bool(skills.discover())
+        code_mode = body.pop("code_mode", False)   # true: execute_code only; "hybrid": direct tools too
+        code_mode = code_mode if codemode.available() else False
         if folder:
             folder = filetools.check(folder)   # ValueError -> 400 when the folder is gone
         scratch = bool(use_skills and not folder)
@@ -446,11 +454,19 @@ class Handler(BaseHTTPRequestHandler):
             tools += webtools.TOOLS
             hints.append(webtools.SYSTEM_HINT.format(date=datetime.date.today().isoformat()))
         if folder:
-            tools += filetools.TOOLS
+            # No folder picked: /tmp is only for reading what a skill script wrote, so leave out the write tools
+            # (otherwise the model saves the page or code the user asked for there and then repeats it in the reply).
+            tools += [t for t in filetools.TOOLS if not scratch or t["function"]["name"] not in filetools.WRITE_NAMES]
             hints.append(filetools.SCRATCH_HINT if scratch else filetools.SYSTEM_HINT.format(folder=folder))
         if use_skills:
             tools += skills.TOOLS
             hints.append(skills.system_hint())
+        self._inner_names = None
+        if tools and code_mode:
+            # Code mode: the tools become a JS API behind one execute_code tool.
+            self._inner_names = {t["function"]["name"] for t in tools}
+            hints.append(codemode.system_hint(tools, hybrid=code_mode == "hybrid"))
+            tools = tools + codemode.TOOLS if code_mode == "hybrid" else codemode.TOOLS
         if tools:
             body["tools"] = tools
             hint = "\n\n".join(hints)
@@ -514,6 +530,10 @@ class Handler(BaseHTTPRequestHandler):
                     self._sse(chunk)
             if not calls:
                 break
+            if finish == "length":
+                # Cut at max_tokens in the middle of a tool call: its arguments are incomplete, so do not run it.
+                # The browser sees finish_reason "length" and tells the user.
+                break
             if round_no == max_rounds:
                 # Ignored the "no tools" request (or hit the cap some other way): nothing more to run.
                 break
@@ -530,7 +550,8 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     args = {}
                 self._sse({"tool_event": {"name": call["name"], "args": args, "status": "running"}})
-                result, parsed, summary = run_tool(call["name"], call["arguments"], folder)
+                result, parsed, summary = run_tool(call["name"], call["arguments"], folder,
+                                                   getattr(self, "_inner_names", None))
                 self._sse({"tool_event": {"name": call["name"], "args": args, "status": "done",
                                           "ok": "error" not in parsed, "summary": summary}})
                 body["messages"].append({"role": "tool", "tool_call_id": tc["id"], "content": result})
