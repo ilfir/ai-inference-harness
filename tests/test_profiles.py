@@ -25,6 +25,8 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("Qwen4-35B-A3B", p["MODEL_FILE"])
         self.assertEqual(p["CTX"], "524288")
         self.assertIn("qwen4-35b-a3b.jinja", p["CHAT_TEMPLATE_FILE"])
+        self.assertEqual(p["REASONING_EFFORT"], "off")  # thinking only when a request asks for it
+        self.assertEqual(p["REASONING_OFF_VIA_EFFORT"], "1")  # a request's reasoning_effort replaces the off default
         self.assertEqual(p["FALLBACK_PROFILE"], "")  # an unreachable/failed model never falls back silently
         self.assertEqual(p.model_path.parent, p.models_dir)
 

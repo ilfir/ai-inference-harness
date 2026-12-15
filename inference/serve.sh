@@ -52,8 +52,14 @@ fi
 
 # Server-wide thinking default (requests can still override via chat_template_kwargs).
 # Qwen3.8 template: reasoning_effort low | medium | xhigh (default); "off" disables thinking.
+# REASONING_OFF_VIA_EFFORT=1 (templates that accept effort "off", e.g. Qwen4): send the default as reasoning_effort
+# instead of enable_thinking, so a request that names a level replaces it and thinks; no level means off.
 case "${REASONING_EFFORT:-xhigh}" in
-  off) ARGS+=(--chat-template-kwargs '{"enable_thinking":false}') ;;
+  off) if [ "${REASONING_OFF_VIA_EFFORT:-0}" = 1 ]; then
+         ARGS+=(--chat-template-kwargs '{"reasoning_effort":"off"}')
+       else
+         ARGS+=(--chat-template-kwargs '{"enable_thinking":false}')
+       fi ;;
   low|medium) ARGS+=(--chat-template-kwargs "{\"reasoning_effort\":\"$REASONING_EFFORT\"}") ;;
 esac
 [ "${REASONING_BUDGET:--1}" != -1 ] && ARGS+=(--reasoning-budget "$REASONING_BUDGET")
