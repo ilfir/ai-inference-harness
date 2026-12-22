@@ -1,4 +1,5 @@
-"""Web tools the chat model can call: web_search and image_search (DuckDuckGo, no API key) and fetch_url.
+"""Web tools the chat model can call: web_search (Tavily, SearXNG or DuckDuckGo, in the order set in the app),
+image_search (DuckDuckGo, no API key) and fetch_url.
 
 They run inside harness-ui's server on the machine running the app, not on the inference host. fetch_url refuses
 private, loopback and link-local addresses so a page or prompt cannot steer the model into the local network.
@@ -9,6 +10,7 @@ import ipaddress
 import json
 import re
 import socket
+import urllib.error
 import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
@@ -63,33 +65,111 @@ def _text(fragment):
     return html.unescape(re.sub(r"<[^>]+>", "", fragment)).strip()
 
 
-SEARXNG_URL = ""   # optional custom SearXNG endpoint (e.g. http://host:8080/search); set from the app's settings
+# Search sources, tried in CONFIG["order"] until one returns results. The app's settings replace CONFIG through
+# configure(); without them (e.g. codemode_mcp.py) only DuckDuckGo is used, which needs no setup.
+SOURCES = {"tavily": "Tavily", "searxng": "SearXNG", "duckduckgo": "DuckDuckGo"}
+DEFAULT_ORDER = ["tavily", "searxng"]   # DuckDuckGo has no search API and often answers with a bot check: opt-in
+CONFIG = {"order": ["duckduckgo"], "tavily_key": "", "searxng_url": "", "searxng_engines": ""}
 
 
-def searxng_search(base, query, max_results):
-    """Query a SearXNG instance with format=json. Raises on any failure so the caller can fall back."""
-    sep = "&" if "?" in base else "?"
-    url = base + sep + urllib.parse.urlencode({"q": query, "format": "json"})
-    _, ctype, raw = _get(url, timeout=8, headers={"Accept": "application/json"})
-    data = json.loads(raw)   # a non-JSON reply (format=json disabled) raises ValueError
-    results = [{"title": r.get("title", ""), "url": r["url"], "snippet": (r.get("content") or "").strip()}
-               for r in data.get("results", []) if r.get("url")][:max_results]
-    if not results:
-        raise ValueError("no results")
-    return {"query": query, "results": results, "source": "searxng"}
+def clean_config(c):
+    """Validated copy of a search configuration; raises ValueError with a message for the user."""
+    order = c.get("order", DEFAULT_ORDER)
+    if not isinstance(order, list) or any(not isinstance(s, str) or s not in SOURCES for s in order):
+        raise ValueError("unknown search source")
+    out = {"order": list(dict.fromkeys(order))}
+    for k, default in (("tavily_key", ""), ("searxng_url", ""), ("searxng_engines", "")):
+        v = c.get(k, default)
+        if not isinstance(v, str):
+            raise ValueError("%s must be text" % k)
+        out[k] = v.strip()
+    if out["tavily_key"] and not re.match(r"^[\x21-\x7e]+$", out["tavily_key"]):
+        raise ValueError("the Tavily API key must not contain spaces or special characters")
+    if out["searxng_url"] and not re.match(r"^https?://[^\s/]+\S*$", out["searxng_url"]):
+        raise ValueError("SearXNG URL must start with http:// or https://")
+    return out
+
+
+def configure(c):
+    CONFIG.update(clean_config(c))
+
+
+def _tavily_search(query, max_results):
+    if not CONFIG["tavily_key"]:
+        raise ValueError("no API key set")
+    body = {"query": query, "max_results": max_results, "search_depth": "basic"}
+    sites = re.findall(r"(?<!\S)site:([^\s/]+)\S*", query)   # Tavily takes domains as a parameter, not an operator
+    if sites:
+        rest = re.sub(r"(?<!\S)site:\S+", " ", query)
+        body.update(query=" ".join(rest.split()) or sites[0], include_domains=sites)
+    try:
+        _, _, raw = _get("https://api.tavily.com/search", data=json.dumps(body).encode(), headers={
+            "Content-Type": "application/json", "Authorization": "Bearer " + CONFIG["tavily_key"]})
+    except urllib.error.HTTPError as e:
+        why = {401: "API key rejected", 403: "refused this network address (HTTP 403); a VPN can cause this",
+               429: "too many requests", 432: "monthly credits used up",
+               433: "pay-as-you-go limit reached"}.get(e.code)
+        raise ValueError(why or "HTTP %d" % e.code)
+    return [{"title": r.get("title") or "", "url": r["url"], "snippet": (r.get("content") or "").strip()}
+            for r in json.loads(raw).get("results", []) if r.get("url")]
+
+
+def _searxng_search(query, max_results):
+    base = CONFIG["searxng_url"]
+    if not base:
+        raise ValueError("no server URL set")
+    params = {"q": query, "format": "json"}
+    if CONFIG["searxng_engines"] and "engines=" not in base:
+        params["engines"] = CONFIG["searxng_engines"]
+    _, _, raw = _get(base + ("&" if "?" in base else "?") + urllib.parse.urlencode(params), timeout=8,
+                     headers={"Accept": "application/json"})
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise ValueError("the server did not return JSON (enable the json format in its settings.yml)")
+    results = [{"title": r.get("title") or "", "url": r["url"], "snippet": (r.get("content") or "").strip()}
+               for r in data.get("results", []) if r.get("url")]
+    if not results and data.get("unresponsive_engines"):
+        raise ValueError("engines blocked or failing: " + ", ".join(
+            "%s (%s)" % (e[0], e[1]) for e in data["unresponsive_engines"]))
+    return results
+
+
+def _search_source(source, query, max_results):
+    search = {"tavily": _tavily_search, "searxng": _searxng_search, "duckduckgo": _ddg_search}[source]
+    return search(query, max_results)[:max_results]
 
 
 def web_search(query, max_results=6):
     max_results = max(1, min(int(max_results or 6), 10))
-    fallback_note = ""
-    if SEARXNG_URL:
+    problems, answered = [], False
+    for source in CONFIG["order"]:
         try:
-            return searxng_search(SEARXNG_URL, query, max_results)
-        except Exception as e:  # unreachable, timeout, HTTP error, bad JSON or empty: use the default search
-            fallback_note = "custom SearXNG failed (%s: %s); used DuckDuckGo" % (type(e).__name__, e)
-    out = _ddg_search(query, max_results)
-    if fallback_note:
-        out["note"] = (out.get("note", "") + " " + fallback_note).strip()
+            results = _search_source(source, query, max_results)
+        except Exception as e:  # blocked, unreachable, bad key, ...: try the next source
+            problems.append("%s: %s" % (SOURCES[source], e))
+            continue
+        if results:
+            out = {"query": query, "results": results, "source": source}
+            if problems:
+                out["note"] = "skipped " + "; ".join(problems)
+            return out
+        answered = True
+    if answered:
+        return {"query": query, "results": [], "note": "; ".join(["no results for this query"] + problems)}
+    return {"error": "web search is unavailable (%s). Do not repeat the search; tell the user."
+                     % ("; ".join(problems) or "no search source is turned on in Settings")}
+
+
+def test_sources(query="python programming language"):
+    """Try every source that is turned on, for the Test button in the app's settings."""
+    out = []
+    for source in CONFIG["order"]:
+        try:
+            n = len(_search_source(source, query, 5))
+            out.append({"source": SOURCES[source], "ok": n > 0, "detail": "%d results" % n})
+        except Exception as e:
+            out.append({"source": SOURCES[source], "ok": False, "detail": str(e)})
     return out
 
 
@@ -107,8 +187,9 @@ def _ddg_search(query, max_results):
         results.append({"title": _text(m.group(2)), "url": href, "snippet": _text(snip.group(1)) if snip else ""})
         if len(results) >= max_results:
             break
-    return {"query": query, "results": results} if results else {"query": query, "results": [],
-                                                                    "note": "no results (search may be rate-limited)"}
+    if not results and "anomaly" in page:
+        raise ValueError("blocked by a bot check")
+    return results
 
 
 def image_search(query, max_results=4):

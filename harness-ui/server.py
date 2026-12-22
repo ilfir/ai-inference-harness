@@ -61,21 +61,33 @@ class State:
         self.host = host if host is not None else saved.get("host", "")
         self.remote_home = remote_home or saved.get("remote_home", "~/ai-harness")
         self.strata_home = saved.get("strata_home") or DEFAULT_STRATA_HOME
-        self.searxng_url = saved.get("searxng_url", "")
-        webtools.SEARXNG_URL = self.searxng_url
+        try:
+            self.search = webtools.clean_config(dict(saved.get("search") or {},
+                                                     searxng_url=saved.get("searxng_url", "")))
+        except (TypeError, ValueError):   # hand-edited settings: start with the defaults
+            self.search = webtools.clean_config({})
+        webtools.configure(self.search)
         self.lock = threading.Lock()
         self.synced = False
         self.bench_lock = threading.Lock()
 
     def save(self):
         SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        SETTINGS_FILE.write_text(json.dumps({"host": self.host, "remote_home": self.remote_home,
-                                             "strata_home": self.strata_home,
-                                             "searxng_url": self.searxng_url}, indent=2))
+        search = {k: v for k, v in self.search.items() if k != "searxng_url"}   # that one keeps its old place
+        text = json.dumps({"host": self.host, "remote_home": self.remote_home, "strata_home": self.strata_home,
+                           "searxng_url": self.search["searxng_url"], "search": search}, indent=2)
+        with open(os.open(SETTINGS_FILE, os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
+            os.fchmod(f.fileno(), 0o600)   # holds the Tavily key; also tightens a file from an older version
+            f.truncate(0)
+            f.write(text)
 
     def config_view(self):
         return {"host": self.host, "remote_home": self.remote_home, "strata_home": self.strata_home,
-                "searxng_url": self.searxng_url, "http_host": self.http_host()}
+                "http_host": self.http_host(), "search": self.search_view()}
+
+    def search_view(self):
+        view = {k: v for k, v in self.search.items() if k != "tavily_key"}   # the key never goes back to the page
+        return dict(view, tavily_key_set=bool(self.search["tavily_key"]), sources=webtools.SOURCES)
 
     def http_host(self):
         return remote.http_host(self.host) if self.host else "127.0.0.1"
@@ -184,6 +196,8 @@ def run_tool(name, arguments, folder, inner=None):
         summary = parsed["error"]
     elif name in ("web_search", "image_search"):
         summary = "%d results" % len(parsed.get("results", []))
+        if parsed.get("source"):
+            summary += " (%s)" % webtools.SOURCES[parsed["source"]]
     else:
         summary = parsed.get("title") or parsed.get("url", "")
     return result, parsed, summary
@@ -275,15 +289,20 @@ class Handler(BaseHTTPRequestHandler):
                 STATE.host = b.get("host", STATE.host).strip()
                 STATE.remote_home = b.get("remote_home", STATE.remote_home).strip() or "~/ai-harness"
                 STATE.strata_home = b.get("strata_home", STATE.strata_home).strip() or DEFAULT_STRATA_HOME
-                sx = b.get("searxng_url", STATE.searxng_url).strip()
-                if sx and not re.match(r"^https?://[^\s/]+", sx):
-                    return self._json({"error": "SearXNG URL must start with http:// or https://"}, 400)
-                STATE.searxng_url = sx
-                webtools.SEARXNG_URL = sx
                 STATE.synced = False
                 _key_cache.clear()
                 STATE.save()
                 return self._json(STATE.config_view())
+            if path == "/api/search" and method == "POST":   # fields left out keep their value
+                try:
+                    STATE.search = webtools.clean_config(dict(STATE.search, **self._body()))
+                except (TypeError, ValueError) as e:
+                    return self._json({"error": str(e)}, 400)
+                webtools.configure(STATE.search)
+                STATE.save()
+                return self._json(STATE.search_view())
+            if path == "/api/search/test" and method == "POST":
+                return self._json({"sources": webtools.test_sources()})
             if path == "/api/status":
                 return self._json(run_op("status", timeout=20))
             if path == "/api/profiles" and method == "GET":

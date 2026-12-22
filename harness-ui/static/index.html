@@ -97,12 +97,29 @@
           <label>SSH host <input id="cfg-host" placeholder="user@192.168.1.49"></label>
           <label>Harness home on host <input id="cfg-home" placeholder="~/ai-harness"></label>
           <label>Strata home on host <input id="cfg-strata" placeholder="~/ai-inference-strata"></label>
-          <label>SearXNG search URL (optional) <input id="cfg-searxng" placeholder="http://192.168.1.144:8080/search"></label>
         </div>
         <p class="muted small">Strata home is the ai-inference-strata trial directory on the host (its <code>scripts/strata-start.sh</code>
-          and <code>strata-stop.sh</code> are the only way the app starts or stops Strata). Leave it as is if Strata is not set up.
-          The SearXNG URL replaces DuckDuckGo for web search (it must have the JSON format enabled); if it fails the app falls back to DuckDuckGo.</p>
+          and <code>strata-stop.sh</code> are the only way the app starts or stops Strata). Leave it as is if Strata is not set up.</p>
         <div class="row"><button id="cfg-save">Save connection</button><span class="muted small" id="cfg-msg"></span></div>
+      </div>
+
+      <div class="card">
+        <h3>Web search</h3>
+        <p class="muted small">The chat tries these sources in order until one returns results.</p>
+        <div class="form">
+          <label>1st source <select class="ws-source"></select></label>
+          <label>2nd source <select class="ws-source"></select></label>
+          <label>3rd source <select class="ws-source"></select></label>
+          <label>Tavily API key <input id="ws-key" type="password" autocomplete="off"></label>
+          <label>SearXNG search URL <input id="ws-url" placeholder="http://192.168.1.144:8080/search"></label>
+          <label>SearXNG engines <input id="ws-engines" placeholder="server default"></label>
+        </div>
+        <p class="muted small">Tavily needs a key from tavily.com and is skipped without one. The key is stored on this Mac only.
+          SearXNG must have the JSON format enabled; engines are comma-separated, e.g. <code>yahoo,bing</code>. DuckDuckGo needs no
+          setup but often blocks apps. Test runs one search on each source (one Tavily credit).</p>
+        <div class="row"><button id="ws-save" class="primary">Save</button><button id="ws-test">Save and test</button>
+          <button id="ws-key-clear" class="danger hidden">Remove Tavily key</button></div>
+        <div class="small" id="ws-msg"></div>
       </div>
     </section>
 

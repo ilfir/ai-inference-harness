@@ -72,8 +72,20 @@ async function loadConfig() {
   $("cfg-host").value = c.host || "";
   $("cfg-home").value = c.remote_home || "";
   $("cfg-strata").value = c.strata_home || "";
-  $("cfg-searxng").value = c.searxng_url || "";
+  renderSearch(c.search);
   httpHost = c.http_host || "127.0.0.1";
+}
+
+function renderSearch(s) {
+  document.querySelectorAll(".ws-source").forEach((sel, i) => {
+    sel.replaceChildren(new Option("None", ""), ...Object.entries(s.sources).map(([id, name]) => new Option(name, id)));
+    sel.value = s.order[i] || "";
+  });
+  $("ws-key").value = "";
+  $("ws-key").placeholder = s.tavily_key_set ? "saved (type to replace)" : "tvly-…";
+  $("ws-key-clear").classList.toggle("hidden", !s.tavily_key_set);
+  $("ws-url").value = s.searxng_url;
+  $("ws-engines").value = s.searxng_engines;
 }
 
 // One list for both engines, grouped: the llama.cpp profiles from the host, the Strata ones bundled with the app.
@@ -397,13 +409,43 @@ $("set-reset").onclick = async () => {
 };
 $("cfg-save").onclick = async () => {
   try {
-    await api("/api/config", { body: { host: $("cfg-host").value, remote_home: $("cfg-home").value, strata_home: $("cfg-strata").value, searxng_url: $("cfg-searxng").value } });
+    await api("/api/config", { body: { host: $("cfg-host").value, remote_home: $("cfg-home").value, strata_home: $("cfg-strata").value } });
     await loadConfig();
     $("cfg-msg").textContent = "Saved. Reconnecting…";
     await refreshStatus();
     await loadProfiles();
     $("cfg-msg").textContent = "Connected.";
   } catch (e) { $("cfg-msg").textContent = e.message; }
+};
+
+async function saveSearch(extra) {
+  const body = {
+    order: [...document.querySelectorAll(".ws-source")].map((s) => s.value).filter(Boolean),
+    searxng_url: $("ws-url").value, searxng_engines: $("ws-engines").value, ...extra,
+  };
+  if (!extra && $("ws-key").value.trim()) body.tavily_key = $("ws-key").value;
+  renderSearch(await api("/api/search", { body }));
+}
+$("ws-save").onclick = async () => {
+  try { await saveSearch(); $("ws-msg").textContent = "Saved."; } catch (e) { $("ws-msg").textContent = e.message; }
+};
+$("ws-key-clear").onclick = async () => {
+  if (!confirm("Remove the saved Tavily key?")) return;
+  try { await saveSearch({ tavily_key: "" }); $("ws-msg").textContent = "Key removed."; } catch (e) { $("ws-msg").textContent = e.message; }
+};
+$("ws-test").onclick = async () => {
+  const msg = $("ws-msg");
+  try {
+    await saveSearch();
+    msg.textContent = "Testing…";
+    const { sources } = await api("/api/search/test", { body: {} });
+    msg.replaceChildren(...sources.map((r) => {
+      const d = document.createElement("div");
+      d.textContent = `${r.ok ? "✅" : "❌"} ${r.source}: ${r.detail}`;
+      return d;
+    }));
+    if (!sources.length) msg.textContent = "No source is turned on.";
+  } catch (e) { msg.textContent = e.message; }
 };
 
 // ---------------- chat ----------------

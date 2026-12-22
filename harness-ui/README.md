@@ -161,7 +161,11 @@ Notes: `/no_think` in the prompt does nothing on this model. Hand-editing `reaso
 
 With **Web access** ticked, the app gives the model three tools and runs them on this Mac:
 
-- `web_search`: DuckDuckGo results (title, URL, snippet). No API key needed.
+- `web_search`: title, URL and snippet of the top results. **Settings → Web search** sets which sources are used and
+  in what order; a source that fails or finds nothing is skipped for the next one. By default Tavily, then SearXNG.
+  - Tavily: a search API; needs a key. It is stored in `settings.json` (readable by your user only).
+  - SearXNG: your own server, with the JSON format enabled. It uses the engines turned on there, unless you list others.
+  - DuckDuckGo: no setup, but it has no search API and often answers apps with a bot check, so it is off by default.
 - `image_search`: DuckDuckGo image results (image URL, thumbnail, source page). The model shows them inline with
   Markdown image syntax, so "show me a picture of X" works with web access on. Images load from their original
   host (no referrer is sent); a click opens the full image in the browser.
