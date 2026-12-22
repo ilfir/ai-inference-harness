@@ -117,6 +117,9 @@
         <p class="muted small">Tavily needs a key from tavily.com and is skipped without one. The key is stored on this Mac only.
           SearXNG must have the JSON format enabled; engines are comma-separated, e.g. <code>yahoo,bing</code>. DuckDuckGo needs no
           setup but often blocks apps. Test runs one search on each source (one Tavily credit).</p>
+        <label class="check"><input type="checkbox" id="ws-chrome"> Use Chrome for pages that need it</label>
+        <p class="muted small" id="ws-chrome-note">Opens a page in Chrome, in the background, when a plain download is refused or misses
+          content such as a price. It uses a blank profile, never your sign-ins, and adds about 3 to 15 seconds.</p>
         <div class="row"><button id="ws-save" class="primary">Save</button><button id="ws-test">Save and test</button>
           <button id="ws-key-clear" class="danger hidden">Remove Tavily key</button></div>
         <div class="small" id="ws-msg"></div>

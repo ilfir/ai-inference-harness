@@ -46,7 +46,7 @@ RETURNS = {
     "make_directory": "{path}",
     "web_search": "{query, results: {title, url, snippet}[]}",
     "image_search": "{query, results: {title, image_url, thumbnail_url, source}[]}",
-    "fetch_url": "{url, title, text, truncated}",
+    "fetch_url": "{url, title, text, truncated, product_data?: {name, price, currency, availability}[]}",
     "load_skill": "{name, instructions, files}",
     "run_skill_script": "{exit_code, stdout, stderr}",
 }

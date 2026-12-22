@@ -86,6 +86,9 @@ function renderSearch(s) {
   $("ws-key-clear").classList.toggle("hidden", !s.tavily_key_set);
   $("ws-url").value = s.searxng_url;
   $("ws-engines").value = s.searxng_engines;
+  $("ws-chrome").checked = s.chrome_reader && s.chrome_found;
+  $("ws-chrome").disabled = !s.chrome_found;
+  if (!s.chrome_found) $("ws-chrome-note").textContent = "Install Google Chrome to read pages that need a browser.";
 }
 
 // One list for both engines, grouped: the llama.cpp profiles from the host, the Strata ones bundled with the app.
@@ -423,6 +426,7 @@ async function saveSearch(extra) {
     order: [...document.querySelectorAll(".ws-source")].map((s) => s.value).filter(Boolean),
     searxng_url: $("ws-url").value, searxng_engines: $("ws-engines").value, ...extra,
   };
+  if (!$("ws-chrome").disabled) body.chrome_reader = $("ws-chrome").checked;
   if (!extra && $("ws-key").value.trim()) body.tavily_key = $("ws-key").value;
   renderSearch(await api("/api/search", { body }));
 }

@@ -87,7 +87,8 @@ class State:
 
     def search_view(self):
         view = {k: v for k, v in self.search.items() if k != "tavily_key"}   # the key never goes back to the page
-        return dict(view, tavily_key_set=bool(self.search["tavily_key"]), sources=webtools.SOURCES)
+        return dict(view, tavily_key_set=bool(self.search["tavily_key"]), sources=webtools.SOURCES,
+                    chrome_found=bool(webtools.pagereader.browser()))
 
     def http_host(self):
         return remote.http_host(self.host) if self.host else "127.0.0.1"
@@ -200,6 +201,8 @@ def run_tool(name, arguments, folder, inner=None):
             summary += " (%s)" % webtools.SOURCES[parsed["source"]]
     else:
         summary = parsed.get("title") or parsed.get("url", "")
+        if parsed.get("read_with"):
+            summary += " (%s)" % parsed["read_with"]
     return result, parsed, summary
 
 

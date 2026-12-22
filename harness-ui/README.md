@@ -169,8 +169,13 @@ With **Web access** ticked, the app gives the model three tools and runs them on
 - `image_search`: DuckDuckGo image results (image URL, thumbnail, source page). The model shows them inline with
   Markdown image syntax, so "show me a picture of X" works with web access on. Images load from their original
   host (no referrer is sent); a click opens the full image in the browser.
-- `fetch_url`: the readable text of a page, truncated to 12,000 characters. Private, loopback and link-local
-  addresses are refused, so pages cannot steer the model into the local network.
+- `fetch_url`: the readable text of a page, truncated to 12,000 characters, plus the price and stock that stores
+  publish as schema.org data. Private, loopback, link-local and Tailscale addresses are refused, so pages cannot steer
+  the model into the local network.
+  - When a page is refused, almost empty or misses its price, the app opens it in the Chrome installed on this Mac
+    (`pagereader.py`): headless, with a throwaway profile, and through a proxy that refuses the same addresses. Turn
+    it off with **Settings → Web search → Use Chrome for pages that need it**.
+  - It does not get around bot checks. A page behind one is reported as blocked and the model is told to give the link.
 
 The model may search and read several pages before it answers (up to 8 tool rounds). Each call shows in the chat.
 Fetched pages add thousands of prompt tokens, so web answers take longer than plain ones.
