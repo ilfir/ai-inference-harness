@@ -138,7 +138,7 @@ function syncEffortOptions() {
   if (qwen4 && med.parentNode) med.remove();
   else if (!qwen4 && !med.parentNode) sel.insertBefore(med, sel.querySelector('option[value="low"]'));
   if (qwen4 && sel.value === "medium") sel.value = "low";
-  $("p-effort-hint").textContent = (qwen4 ? "Qwen 4 35B A3B reasoning effort: High, Low or Off. " : "Qwen3.8 reasoning effort. ") +
+  $("p-effort-label").title = (qwen4 ? "Qwen 4 35B A3B reasoning effort: High, Low or Off. " : "Qwen3.8 reasoning effort. ") +
     "Turning thinking on or off loads the model card's recommended sampling.";
 }
 
@@ -480,7 +480,7 @@ const CODEMODE_HINTS = {
   off: "Ordinary tool calls, one model round per step.",
 };
 $("p-codemode").value = localStorage.getItem("codeMode") || "hybrid";
-const showCodemodeHint = () => { $("p-codemode-hint").textContent = CODEMODE_HINTS[$("p-codemode").value] || ""; };
+const showCodemodeHint = () => { $("p-codemode-label").title = CODEMODE_HINTS[$("p-codemode").value] || ""; };
 $("p-codemode").onchange = () => { localStorage.setItem("codeMode", $("p-codemode").value); showCodemodeHint(); };
 showCodemodeHint();
 $("o-rounds").textContent = $("p-rounds").value;
@@ -598,6 +598,7 @@ function renderMsg(m) {
     div.insertBefore(el, body);
   }
   if (m.meta) addMeta(div, m.meta);
+  Voice.addButton(div, m.content);
 }
 
 // One line per web tool call, updated in place when it finishes.
@@ -693,6 +694,7 @@ async function doSave(id, messages, folder) {
 
 function newChat() {
   openToken++;
+  Voice.silence();
   chatId = null; chatHistory = []; chatFolder = "";
   $("chat-log").replaceChildren();
   markActive(); syncControls(); showFolder();
@@ -708,6 +710,7 @@ async function openChat(id) {
     const live = gen && gen.id === id ? gen : null;
     const c = live ? { id, messages: live.history, folder: live.folder } : await api("/api/chats/" + id);
     if (token !== openToken) return;               // a newer click won
+    Voice.silence();
     chatId = c.id; chatHistory = c.messages || []; chatFolder = c.folder || "";
     $("chat-log").replaceChildren();
     for (const m of chatHistory) renderMsg(m);
@@ -726,6 +729,7 @@ async function deleteChat(id, title) {
 }
 
 async function send() {
+  if (Voice.holdSend()) return;   // dictating: it calls send() again once the last words are in
   const text = $("chat-text").value.trim();
   if ((!text && !attachments.length) || gen) return;
   if (attachments.length && !visionOK()) return toast("The running model can't read images. Start a profile with vision, such as qwen4-35b-a3b.", true);
@@ -761,6 +765,7 @@ async function send() {
   syncControls(); scrollLog(true);
   const t0 = performance.now();
   const working = startWorking(div);
+  const voice = Voice.follow(div);   // null unless replies are spoken
   try {
     const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: controller.signal });
     if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || "HTTP " + res.status); }
@@ -800,6 +805,7 @@ async function send() {
           if (d.content) {
             if (reasoningEl && reasoningEl.open) { reasoningEl.open = false; reasoningEl.firstChild.textContent = "Thinking (" + reasoning.length + " chars)"; }
             content += d.content; renderLater(out, content);
+            if (voice) voice.feed(content);
           }
         }
         if (chatId === id) scrollLog();
@@ -816,6 +822,7 @@ async function send() {
     working.stop();
     pendingRender = null;
     setBody(out, "assistant", content, error);
+    if (voice) voice.end(content, controller.signal.aborted);
     gen = null;
     syncControls();
   }
@@ -828,6 +835,7 @@ async function send() {
     meta = total;
   }
   addMeta(div, meta);
+  Voice.addButton(div, content);
   const msg = { role: "assistant", content, meta };
   if (reasoning) msg.reasoning = reasoning;
   const tools = [...div.querySelectorAll(".tool")].map((el) => ({ text: el.textContent, err: el.classList.contains("err") }));
@@ -1092,6 +1100,6 @@ $("l-filter").oninput = loadLogs;
 // ---- skills: list what the server found so the user can see which skills the model can use ----
 api("/api/skills").then((r) => {
   const names = (r.skills || []).map((s) => s.name);
-  $("p-skills-list").textContent = names.length ? "Lets the model use: " + names.join(", ") + "." : "No skills found in ~/.agents/skills, ~/.claude/skills or ~/.config/goose/skills.";
+  $("p-skills-label").title = names.length ? "Lets the model use: " + names.join(", ") + "." : "No skills found in ~/.agents/skills, ~/.claude/skills or ~/.config/goose/skills.";
   if (!names.length) $("p-skills").disabled = true;
 }).catch(() => {});

@@ -115,12 +115,19 @@ body.resizing iframe, body.resizing .chat-log { pointer-events: none; }
 .msg details summary { cursor: pointer; }
 .chat-input { display: flex; gap: 8px; margin-top: 10px; }
 .col { display: flex; flex-direction: column; gap: 6px; }
+.toggles { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 12px 0 16px; }
 .param { margin: 10px 0; } .param label { display: flex; justify-content: space-between; } .param input { width: 100%; }
 .chat-side { align-self: start; margin-bottom: 0; max-height: calc(100vh - 140px); overflow-y: auto; }
 .msg .tool { font-size: 12px; color: var(--muted); margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .msg .tool.err { color: var(--bad); }
 .attach-btn { align-self: stretch; padding: 4px 10px; font-size: 18px; }
 .attach-btn:disabled { opacity: .4; cursor: not-allowed; }
+.mic-btn { min-width: 46px; }
+.mic-btn.on { border-color: var(--bad); box-shadow: 0 0 0 calc(1px + var(--level, 0) * 6px) color-mix(in srgb, var(--bad) 35%, transparent); transition: box-shadow .1s linear; }
+.voice-form .pick { display: flex; gap: 6px; } .voice-form .pick select { flex: 1; min-width: 0; } .voice-form .pick button { white-space: nowrap; }
+.voice-status { margin-top: 8px; }
+.speak-btn { margin-top: 6px; padding: 2px 8px; font-size: 11px; border: none; background: none; color: var(--muted); cursor: pointer; }
+.speak-btn:hover { color: var(--accent); border: none; }
 .attach-strip { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .attach-strip .thumb { position: relative; width: 64px; height: 64px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--code); }
 .attach-strip .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }

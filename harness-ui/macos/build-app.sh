@@ -18,7 +18,7 @@ RES="$APP/Contents/Resources/harness"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$RES"
 
-swiftc -O -o "$APP/Contents/MacOS/AI Harness" "$HERE/main.swift" -framework Cocoa -framework WebKit
+swiftc -O -o "$APP/Contents/MacOS/AI Harness" "$HERE/main.swift" "$HERE/Voice.swift" -framework Cocoa -framework WebKit
 
 # App icon: drawn by icon.swift at build time (no image files in the repo).
 ICONTMP="$(mktemp -d)"
@@ -57,13 +57,23 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Used to dictate messages in the chat. Speech is recognized on this Mac.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Used to turn dictated messages into text on this Mac.</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>
 </plist>
 EOF
 
-# Ad-hoc signature so Gatekeeper treats the locally built app as one unit.
-codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
+# Sign with your Apple Development certificate when there is one, so macOS keeps the microphone permission across
+# rebuilds. An ad-hoc signature (the fallback) works too, but macOS asks for the microphone again after every build.
+# AIH_SIGN_IDENTITY picks another certificate; "-" forces ad-hoc.
+IDENTITY="${AIH_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/ {print $2; exit}')}"
+if [ -n "$IDENTITY" ] && [ "$IDENTITY" != "-" ] && codesign --force --deep --sign "$IDENTITY" "$APP" >/dev/null 2>&1; then
+  echo "Signed with $(codesign -dvv "$APP" 2>&1 | sed -n 's/^Authority=//p' | head -1)"
+else
+  codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
+  echo "Signed ad-hoc: macOS will ask for the microphone again after each build."
+fi
 echo "Built: $APP"
 
 if [ "${1:-}" = "--install" ]; then

@@ -124,6 +124,25 @@
           <button id="ws-key-clear" class="danger hidden">Remove Tavily key</button></div>
         <div class="small" id="ws-msg"></div>
       </div>
+
+      <div class="card hidden" id="voice-card">
+        <h3>Voice</h3>
+        <p class="muted small">Speech is recognized and spoken on this Mac. Dictate with 🎙️ or ⌘D on the Chat tab, and click
+          <b>Listen</b> under a reply to hear it. Changes here are saved at once.</p>
+        <label class="check"><input type="checkbox" id="v-auto"> Speak replies</label>
+        <p class="muted small">Reads every new reply aloud while it is written. ⌘. stops it.</p>
+        <div class="form voice-form">
+          <label>Dictation language <select id="v-lang">
+            <option value="en-US" selected>English</option><option value="ru-RU">Русский</option>
+          </select></label>
+          <label>English voice <span class="pick"><select id="v-en"></select><button id="v-en-test" type="button">▶ Test</button></span></label>
+          <label>Russian voice <span class="pick"><select id="v-ru"></select><button id="v-ru-test" type="button">▶ Test</button></span></label>
+          <label>Speaking speed: <output id="v-speed-out"></output><input type="range" id="v-speed" min="-5" max="5" step="1" value="0"></label>
+        </div>
+        <p class="muted small">Replies are read in the voice for their language. Only natural voices are listed: download Premium or Enhanced ones
+          in System Settings → Accessibility → Read &amp; Speak and they show up here.
+          For a Siri voice, choose it as the system voice on that screen and pick <b>Mac's system voice</b> here.</p>
+      </div>
     </section>
 
     <!-- CHAT -->
@@ -144,10 +163,12 @@
             <button id="p-folder-pick" title="Lets the model list, search, read and save files in that folder and its subfolders. This runs on this Mac; the folder is saved with the chat.">Choose folder…</button>
             <button id="p-folder-clear" class="hidden">Remove</button>
           </div>
+          <div id="voice-status" class="voice-status muted small hidden"></div>
           <div id="chat-attach" class="attach-strip hidden"></div>
           <div class="chat-input">
             <input type="file" id="chat-file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
             <button id="chat-image" class="attach-btn" title="Attach images (or paste / drop them here)">🖼️</button>
+            <button id="chat-mic" class="attach-btn mic-btn hidden" title="Dictate (⌘D)">🎙️</button>
             <textarea id="chat-text" rows="3" placeholder="Message… (Enter to send, Shift+Enter for a new line)"></textarea>
             <div class="col">
               <button id="chat-send" class="primary">Send</button>
@@ -158,19 +179,17 @@
         <div class="resizer" id="rs-side" data-var="--side-w" title="Drag to resize, double-click to reset"></div>
         <div class="card chat-side" id="pane-side">
           <h3>Parameters</h3>
-          <label>Thinking <select id="p-effort">
-            <option value="xhigh">High (model default)</option><option value="medium">Medium</option>
-            <option value="low" selected>Low</option><option value="off">Off</option>
-          </select></label>
-          <p class="muted small" id="p-effort-hint">Qwen3.8 reasoning effort. Turning thinking on or off loads the model card's recommended sampling.</p>
-          <label class="check"><input type="checkbox" id="p-web" checked> Web access</label>
-          <p class="muted small">Lets the model search the web and read pages. Searches run from this Mac.</p>
-          <label class="check"><input type="checkbox" id="p-skills" checked> Skills</label>
-          <p class="muted small" id="p-skills-list">Lets the model use skills from ~/.agents/skills, ~/.claude/skills and ~/.config/goose/skills.</p>
-          <label>Code mode <select id="p-codemode">
-            <option value="hybrid" selected>Hybrid (default)</option><option value="code">Code only</option><option value="off">Off</option>
-          </select></label>
-          <p class="muted small" id="p-codemode-hint"></p>
+          <div class="toggles">
+            <label id="p-effort-label" title="Qwen3.8 reasoning effort. Turning thinking on or off loads the model card's recommended sampling.">Thinking <select id="p-effort">
+              <option value="xhigh">High (model default)</option><option value="medium">Medium</option>
+              <option value="low" selected>Low</option><option value="off">Off</option>
+            </select></label>
+            <label id="p-codemode-label">Code mode <select id="p-codemode">
+              <option value="hybrid" selected>Hybrid (default)</option><option value="code">Code only</option><option value="off">Off</option>
+            </select></label>
+            <label class="check" title="Lets the model search the web and read pages. Searches run from this Mac."><input type="checkbox" id="p-web" checked> Web access</label>
+            <label class="check" id="p-skills-label" title="Lets the model use skills from ~/.agents/skills, ~/.claude/skills and ~/.config/goose/skills."><input type="checkbox" id="p-skills" checked> Skills</label>
+          </div>
           <div class="param"><label>Temperature <output id="o-temp"></output></label><input type="range" id="p-temp" min="0" max="2" step="0.05"></div>
           <div class="param"><label>Top-p <output id="o-topp"></output></label><input type="range" id="p-topp" min="0.05" max="1" step="0.05"></div>
           <div class="param"><label>Top-k <output id="o-topk"></output></label><input type="range" id="p-topk" min="1" max="100" step="1"></div>
@@ -221,5 +240,7 @@
   <div id="toast" class="toast hidden"></div>
   <script src="markdown.js"></script>
   <script src="app.js"></script>
+  <script src="speech.js"></script>
+  <script src="voice.js"></script>
 </body>
 </html>

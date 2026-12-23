@@ -81,6 +81,28 @@ the current values apply to whatever you send next. History is kept on this Mac,
 `~/Library/Application Support/AI Harness/chats.json` (mode 600). With `server.py` run from the repo, it is
 `harness-ui/chats.json` (gitignored), or wherever `AIH_UI_CHATS` points.
 
+## Voice
+
+In the Mac app you can dictate messages and have replies read aloud. Both run on this Mac with Apple's own speech
+engines (`macos/Voice.swift`); no audio is sent anywhere. Dictation needs macOS 26. In a browser the controls are hidden.
+
+- **Dictate**: click 🎙️ or press **⌘D**, talk, and the words appear in the message box. ⌘D again stops so you can edit;
+  **Enter** stops and sends. The microphone turns itself off after 45 seconds without speech. macOS asks for the
+  microphone the first time.
+- **Dictation language** (**Settings → Voice**): English or Russian. Apple's model for a language is downloaded on first use.
+- **🔊 Listen** under a reply reads it. **Speak replies** (**Settings → Voice**) reads every new reply while it is written,
+  sentence by sentence. Thinking, code blocks, tables and web addresses are skipped. **⌘.** or the reply's Stop button
+  silences it; so do switching chats and starting to dictate.
+- **Settings → Voice** has an English and a Russian voice, each with a **Test** button, and the speaking speed. The voice
+  follows the language of the text; only natural ones (Premium, Enhanced) are listed, because the basic voices that come
+  with macOS sound robotic and cannot be uninstalled. Download natural ones in System Settings → Accessibility →
+  Read & Speak and they show up in the list; until then Russian uses the basic voice. macOS does not offer Siri
+  voices to other apps; to use one, choose it as the system voice on that screen and pick **Mac's system voice** as the
+  English voice (it is spoken through `/usr/bin/say`).
+
+`build-app.sh` signs with your Apple Development certificate if you have one, so the microphone permission survives
+rebuilds. Without one the app is signed ad-hoc and macOS asks again after each build.
+
 ## Settings
 
 Saved on the inference host as per-machine overrides in `inference/profiles/<profile>.local.env` (mode 600, never
@@ -185,7 +207,7 @@ Fetched pages add thousands of prompt tokens, so web answers take longer than pl
 The **Skills** checkbox (Chat tab) lets the model use skills the way Goose does: folders containing a `SKILL.md`
 (front matter `name` and `description`) and optional scripts. The app scans `~/.agents/skills`, `~/.claude/skills`
 and `~/.config/goose/skills` (plus any colon-separated folders in `HARNESS_SKILLS_DIRS`) on every message, so
-**adding a skill is dropping its folder into one of those places**; the checkbox's note lists what was found.
+**adding a skill is dropping its folder into one of those places**; hover over the checkbox to see what was found.
 
 With it on, the system prompt lists each skill's name and description and the model gets two tools, run on this Mac:
 

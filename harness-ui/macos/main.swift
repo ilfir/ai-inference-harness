@@ -13,12 +13,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     var server: Process?
     var serverURL: URL?
     var logTail = ""
+    let voice = VoiceController()  // dictation and spoken replies (Voice.swift)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "pickFolder")  // Chat tab: folder access for a chat
+        config.userContentController.add(voice, name: "voice")
         web = WKWebView(frame: .zero, configuration: config)
+        voice.web = web
         web.uiDelegate = self
         web.navigationDelegate = self
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860),
@@ -98,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
 
     func applicationWillTerminate(_ notification: Notification) {
         terminating = true
+        voice.reset()
         server?.terminate()
     }
 
@@ -209,6 +213,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         view.addItem(withTitle: "Reload", action: #selector(reload), keyEquivalent: "r")
         viewItem.submenu = view
 
+        let voiceItem = NSMenuItem()
+        main.addItem(voiceItem)
+        let voiceMenu = NSMenu(title: "Voice")
+        voiceMenu.addItem(withTitle: "Start or Stop Dictation", action: #selector(toggleDictation), keyEquivalent: "d")
+        voiceMenu.addItem(withTitle: "Stop Speaking", action: #selector(stopSpeaking), keyEquivalent: ".")
+        voiceItem.submenu = voiceMenu
+
         let winItem = NSMenuItem()
         main.addItem(winItem)
         let win = NSMenu(title: "Window")
@@ -218,7 +229,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         NSApp.mainMenu = main
     }
 
+    @objc func toggleDictation() { web.evaluateJavaScript("window.Voice && Voice.toggle()", completionHandler: nil) }
+    @objc func stopSpeaking() { web.evaluateJavaScript("window.Voice && Voice.silence()", completionHandler: nil) }
+
     @objc func reload() {
+        voice.reset()
         if let url = serverURL { web.load(URLRequest(url: url)) }
     }
 }
