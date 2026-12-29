@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Harness — sign in</title>
+  <style>
+    :root { --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #6b7280; --border: #e3e6eb; --accent: #2563eb; --bad: #dc2626; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #0f1117; --card: #171a22; --text: #e6e8ee; --muted: #9aa1ae; --border: #2a2f3a; --accent: #3b82f6; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+           font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+    .box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 28px; width: min(360px, 92vw); }
+    h1 { font-size: 17px; margin: 0 0 4px; }
+    p { color: var(--muted); font-size: 12.5px; margin: 0 0 16px; }
+    input { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px;
+            background: var(--card); color: var(--text); }
+    button { width: 100%; margin-top: 12px; font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--accent);
+             background: var(--accent); color: #fff; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: default; }
+    .err { color: var(--bad); font-size: 12.5px; margin-top: 10px; min-height: 1em; }
+  </style>
+</head>
+<body>
+  <form class="box" id="f">
+    <h1>AI Harness</h1>
+    <p>This server can control your inference backend and read the folders mounted into it.<br>Sign in to continue.</p>
+    <input id="pw" type="password" autocomplete="current-password" autofocus placeholder="Password">
+    <button id="go" type="submit">Sign in</button>
+    <div class="err" id="err"></div>
+  </form>
+  <script>
+    "use strict";
+    const f = document.getElementById("f");
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pw = document.getElementById("pw");
+      const err = document.getElementById("err"), go = document.getElementById("go");
+      err.textContent = ""; go.disabled = true;
+      try {
+        const res = await fetch("/login", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: pw.value }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) { window.location = "/"; return; }
+        err.textContent = data.error || ("Sign-in failed (HTTP " + res.status + ")");
+        pw.value = ""; pw.focus();
+      } catch (ex) {
+        err.textContent = "Could not reach the server: " + ex.message;
+      } finally {
+        go.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+# harness-web: AI Harness UI as a container. Copy .env.example to .env and fill it in first.
+#   docker compose up -d --build     build and start
+#   docker compose logs -f           server logs (stdout)
+#   docker compose down              stop (data in the named volumes survives)
+services:
+  harness-web:
+    build: .
+    image: harness-web:local
+    ports:
+      - "${HARNESS_PORT:-8765}:8765"
+    environment:
+      # Login (the server refuses to start without one unless HARNESS_AUTH=off).
+      HARNESS_PASSWORD: ${HARNESS_PASSWORD:-}
+      HARNESS_PASSWORD_FILE: ${HARNESS_PASSWORD_FILE:-}
+      HARNESS_AUTH: ${HARNESS_AUTH:-}
+      # Connection seeding: used only while a value has not been saved in the UI yet.
+      HARNESS_MODE: ${HARNESS_MODE:-}
+      HARNESS_SSH_HOST: ${HARNESS_SSH_HOST:-}
+      HARNESS_REMOTE_HOME: ${HARNESS_REMOTE_HOME:-}
+      HARNESS_STRATA_HOME: ${HARNESS_STRATA_HOME:-}
+      HARNESS_API_URL: ${HARNESS_API_URL:-}
+      HARNESS_API_KEY: ${HARNESS_API_KEY:-}
+      # Folders and skills.
+      HARNESS_WORKSPACE_ROOTS: ${HARNESS_WORKSPACE_ROOTS:-/workspace}
+      HARNESS_SKILLS_DIRS: ${HARNESS_SKILLS_DIRS:-}
+      # Browser rendering of pages that need one (defaults to the image's Chromium).
+      HARNESS_BROWSER: ${HARNESS_BROWSER:-}
+      # Debian's Chromium has no setuid sandbox helper and no-new-privileges blocks one anyway, so
+      # the page reader runs Chromium with --no-sandbox by default. The container isolation below
+      # (cap_drop ALL, no-new-privileges, read-only rootfs) plus the page reader's proxy — which
+      # refuses private/loopback/link-local/Tailscale addresses — is what contains rendered pages.
+      # Set to 0 only on a runtime that provides a working Chromium sandbox. See README.
+      HARNESS_CHROMIUM_NO_SANDBOX: ${HARNESS_CHROMIUM_NO_SANDBOX:-1}
+    volumes:
+      # State (settings, chats, images, Strata overrides, layout, known_hosts, the SSH key copy).
+      # A named volume inherits the image's ownership; for a bind mount see the README's chown note.
+      - harness-data:/data
+      # The folders chats may read and write (the in-page folder browser is limited to these).
+      - harness-workspace:/workspace
+      # Optional: your skills, read-only. Nothing mounted = the Skills checkbox is disabled.
+      - ${HARNESS_SKILLS_DIR:-./skills}:/skills:ro
+      # Optional: the SSH private key for SSH mode, read-only. The entrypoint copies it to
+      # /data/ssh/id_key at mode 600 (ssh refuses keys the container user does not own).
+      - ${HARNESS_SSH_KEY:-./secrets/id_ed25519}:/run/secrets/id_key:ro
+    # Reach a backend running on the Docker host (the fake backend, or your inference server)
+    # through http://host.docker.internal:<port> in API-only mode.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    shm_size: 256m          # Chromium also runs with --disable-dev-shm-usage; this is belt and braces
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  harness-data:
+  harness-workspace:

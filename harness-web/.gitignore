@@ -1,0 +1,29 @@
+# The root .gitignore's rules (build/, models/, logs/, run/, slots/, *.bin, *.local.env under
+# inference/profiles/ only) do not cover this folder, so its own copies are ignored here.
+
+# Secrets and local configuration
+.env
+*.local.env
+# Ignore the contents of secrets/ but keep its README (a file inside an ignored
+# directory cannot be re-included, so the directory itself is not excluded).
+secrets/*
+!secrets/README.md
+
+# Runtime state (the container keeps this in a volume; local runs may point HARNESS_DATA here)
+data/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Test output
+test-results/
+playwright-report/
+*.png.tmp
+
+# Node (Playwright's browser cache, if ever installed here)
+node_modules/
+
+# OS
+.DS_Store

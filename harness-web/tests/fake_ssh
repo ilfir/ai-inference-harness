@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""A fake `ssh` for harness-web's tests: answers ops.py-style questions from a JSON state file.
+
+server.py calls:  ssh -o ... <host> 'cd "$HOME" && AIH_HOME=... /usr/bin/python3 - <op> \'<json>\''
+and pipes ops.py through stdin. This script parses the remote command, answers known ops from
+$FAKE_SSH_STATE (default: a temp file), and logs every command it sees to $FAKE_SSH_LOG so the
+"nothing syncs implicitly" test can prove rsync/mkdir never run on their own.
+
+Env:
+  FAKE_SSH_STATE   JSON file with the simulated host state (created on first use)
+  FAKE_SSH_LOG     file every invocation is appended to ("cmd\\t<remote command>")
+  FAKE_SSH_OPS     path of ops.py to read the SETTINGS table from (default: ../app/ops.py)
+  FAKE_SSH_NO_HARNESS=1   every op fails like a host without the harness directory
+State keys: running, profile, pid, port, started, settings {profile: {KEY: value}},
+           settings_changed, watchdog_installed, installed.
+"""
+
+import json
+import os
+import shlex
+import sys
+import time
+
+STATE_PATH = os.environ.get("FAKE_SSH_STATE", "/tmp/fake-ssh-state.json")
+LOG_PATH = os.environ.get("FAKE_SSH_LOG", "")
+OPS_PATH = os.environ.get("FAKE_SSH_OPS") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "ops.py")
+APP_DIR = os.path.dirname(os.path.abspath(OPS_PATH))
+NO_HARNESS = os.environ.get("FAKE_SSH_NO_HARNESS") == "1"
+MARK = "@@AIH_JSON@@"
+
+# Use the real settings table and validator from ops.py, so the fake rejects exactly what the
+# host would. ops.py is import-safe (its main() runs only under __main__).
+sys.path.insert(0, APP_DIR)
+import ops  # noqa: E402
+
+SETTINGS, DEFAULTS = ops.SETTINGS, ops.DEFAULTS
+MASK = "••••••"
+
+
+def load_state():
+    try:
+        with open(STATE_PATH) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(st):
+    with open(STATE_PATH, "w") as f:
+        json.dump(st, f)
+
+
+def profile_view(name, st):
+    """Mirror ops._profile_view: base values from the real profile file, the fake state's overrides
+    on top, so the settings form shows and saves the same values the host would."""
+    overrides = (st.get("settings") or {}).get(name) or {}
+    try:
+        base = ops.config.load_profile(name, overrides=False)
+    except (SystemExit, OSError, ValueError):
+        base = {}
+    get = (lambda k, d="": base.get(k, d)) if hasattr(base, "get") else (lambda k, d="": d)
+
+    def val(key):
+        if key == "MTP_ENABLED":
+            if "MTP_FILE" in overrides:
+                return overrides["MTP_FILE"] != ""
+            return bool(get("MTP_FILE"))
+        return overrides.get(key, get(key, DEFAULTS.get(key, "")))
+
+    settings = {}
+    for key, (typ, cons, label, help_text) in SETTINGS.items():
+        value = val(key)
+        overridden = ("MTP_FILE" in overrides) if key == "MTP_ENABLED" else (key in overrides)
+        settings[key] = {"type": typ, "label": label, "help": help_text,
+                         "choices": cons if isinstance(cons, list) else None,
+                         "range": list(cons) if isinstance(cons, tuple) else None,
+                         "value": value,
+                         "default": (bool(get("MTP_FILE")) if key == "MTP_ENABLED"
+                                     else get(key, DEFAULTS.get(key, ""))),
+                         "overridden": overridden}
+        if typ == "secret":
+            settings[key]["value"] = MASK if value else ""
+            settings[key]["is_set"] = bool(value)
+    return {"name": name, "engine": "llama", "description": get("DESCRIPTION", ""),
+            "alias": get("ALIAS"), "model": get("MODEL_FILE"),
+            "mtp_available": bool(get("MTP_FILE")), "settings": settings}
+
+
+def op_status(_, st):
+    out = {"time": time.time(), "backend": None, "desired": {"profile": st.get("profile"), "running": bool(st.get("running"))},
+           "memory": {"total": 64.0, "wired": 40.0, "active": 8.0, "compressed": 1.0,
+                      "available": 20.0, "swap_mb": 0.0, "wired_limit_mb": 49152},
+           "watchdog": {"installed": bool(st.get("watchdog_installed")), "heartbeat_age": 3.0},
+           "build": {"llama_server": True, "strata": False, "strata_home": "~/ai-inference-strata"}}
+    if st.get("running"):
+        out["backend"] = {"engine": "llama", "pid": st.get("pid", 4242), "profile": st.get("profile"),
+                          "port": st.get("port", 8080), "started": st.get("started", time.time() - 60),
+                          "uptime_s": 60.0, "health": "ok", "busy_slots": 0, "slots": 2,
+                          "flags": {"ctx": "131072", "parallel": "2", "mtp": True, "draft_n_max": "1",
+                                    "effort": "xhigh", "vision": bool(st.get("vision", True)),
+                                    "cache_type": "q8_0", "auth": False},
+                          "stats": {"requests": 2, "generated": 500, "decode_tps": 43.0, "accept": 0.6,
+                                    "last": {"tokens": 250, "decode_tps": 44.0, "prompt_tokens": 300,
+                                             "prefill_tps": 350.0, "accept": 0.61}},
+                          "settings_changed": bool(st.get("settings_changed"))}
+    return out
+
+
+def main():
+    args = sys.argv[1:]
+    # Skip ssh's own options; the first plain argument is the host, the next is the remote command.
+    host, command = None, ""
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "-o":
+            i += 2
+            continue
+        if a.startswith("-"):
+            i += 1
+            continue
+        if host is None:
+            host = a
+        else:
+            command = " ".join(args[i:])
+            break
+        i += 1
+    if LOG_PATH:
+        with open(LOG_PATH, "a") as f:
+            f.write("cmd\t%s\n" % command)
+    st = load_state()
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        tokens = command.split()
+    # ops.py is piped over stdin; the remote command ends with: python3 - <op> '<json>'
+    op, payload = None, {}
+    for j, t in enumerate(tokens):
+        if t.rsplit("/", 1)[-1] == "python3" and j + 2 < len(tokens) and tokens[j + 1] == "-":
+            op = tokens[j + 2]
+            try:
+                payload = json.loads(tokens[j + 3]) if j + 3 < len(tokens) else {}
+            except ValueError:
+                payload = {}
+            break
+    sys.stdin.read()   # drain ops.py; the fake never runs it
+    if op is None:
+        # mkdir/rsync/git from remote.sync or _host_has_commit: succeed silently, but they are logged.
+        # FAKE_SSH_HOST_NO_COMMIT=1 makes the "does the host already have this commit?" check fail,
+        # so sync() falls through to rsync (which the fake rsync also logs).
+        if os.environ.get("FAKE_SSH_HOST_NO_COMMIT") == "1" and "merge-base" in command:
+            return 1
+        return 0
+    if NO_HARNESS:
+        sys.stderr.write("bash: line 1: cd: %s: No such file or directory\n" % (payload.get("home") or "~/ai-harness"))
+        return 1
+
+    def result(data):
+        sys.stdout.write("\n" + MARK + json.dumps({"ok": True, "data": data}))
+        return 0
+
+    def fail(message):
+        sys.stdout.write("\n" + MARK + json.dumps({"ok": False, "error": message}))
+        return 1
+
+    if op == "status":
+        return result(op_status(payload, st))
+    if op == "profiles":
+        names = st.get("profiles") or ["default", "vision", "qwen4-35b-a3b"]
+        return result({"profiles": [profile_view(n, st) for n in names]})
+    if op == "api_key":
+        overrides = (st.get("settings") or {}).get(payload.get("profile", "")) or {}
+        return result({"api_key": overrides.get("API_KEY", "")})
+    if op == "start":
+        if st.get("running"):
+            return fail("backend already running")
+        if payload.get("profile") == "fail-profile":
+            return result({"started": False, "preflight": [
+                ["FAIL", "model files", "/models/fake missing; run: harness download fail-profile"],
+                ["PASS", "port", "8080"]]})
+        st.update(running=True, profile=payload.get("profile", "default"), pid=4242,
+                  port=8080, started=time.time(), settings_changed=False, vision=True)
+        save_state(st)
+        return result({"started": True, "pid": 4242, "port": 8080, "engine": "llama"})
+    if op == "stop":
+        st.update(running=False)
+        save_state(st)
+        return result({"stopped": True})
+    if op == "preflight":
+        if payload.get("profile") == "fail-profile":
+            return result({"ok": False, "results": [
+                ["FAIL", "model files", "missing"], ["WARN", "disk", "12 GB free"], ["PASS", "port", "8080"]]})
+        return result({"ok": True, "results": [
+            ["PASS", "llama-server", "/usr/local/bin/llama-server"],
+            ["PASS", "model files", "2 shard(s), 20.1 GB, arch qwen3moe"],
+            ["PASS", "MTP head", "mtp.gguf (1.20 GB)"],
+            ["PASS", "vision projector", "not used by this profile (text only)"],
+            ["PASS", "GPU wired limit", "49152 MB (profile needs ~57344 MB)"],
+            ["PASS", "free memory", "20.0 GB available, 59.0 GB needed"],
+            ["PASS", "port", "8080"], ["PASS", "disk", "120 GB free"]]})
+    if op == "save_settings":
+        name = payload.get("profile", "")
+        current = dict((st.get("settings") or {}).get(name) or {})
+        try:
+            # Mirror ops.op_save_settings: unknown keys and invalid values are refused, the secret
+            # mask means "unchanged", and a value equal to the profile default removes the override.
+            for key, value in (payload.get("values") or {}).items():
+                if key not in SETTINGS:
+                    raise ValueError("unknown setting " + key)
+                if SETTINGS[key][0] == "secret" and value == MASK:
+                    continue
+                v = ops._validate(key, value)
+                if key == "MTP_ENABLED":
+                    if v:
+                        current.pop("MTP_FILE", None)
+                    else:
+                        current["MTP_FILE"] = ""
+                    continue
+                if v == DEFAULTS.get(key, ""):
+                    current.pop(key, None)
+                else:
+                    current[key] = str(v)
+        except ValueError as e:
+            return fail("ValueError: %s" % e)
+        st.setdefault("settings", {})[name] = current
+        st["settings_changed"] = True
+        save_state(st)
+        return result(profile_view(name, st))
+    if op == "reset_settings":
+        (st.get("settings") or {}).pop(payload.get("profile", ""), None)
+        st["settings_changed"] = False
+        save_state(st)
+        return result(profile_view(payload.get("profile", ""), st))
+    if op == "logs":
+        return result({"path": "/logs/backend-fake.log", "which": payload.get("which", "backend"),
+                       "lines": ["fake log line %d" % i for i in range(int(payload.get("lines", 10)))]})
+    if op == "agent":
+        st["watchdog_installed"] = payload.get("action") == "install"
+        save_state(st)
+        return result({"installed": st["watchdog_installed"]})
+    if op == "release_llama":
+        return result({"desired": {"profile": st.get("profile"), "running": False}})
+    if op == "strata_preflight":
+        return result({"ok": True, "results": [["PASS", "Strata home", "~/ai-inference-strata"],
+                                               ["PASS", "port", "8081"]]})
+    if op == "strata_start":
+        st.update(running=True, profile=payload.get("profile"), pid=4343, port=8081, started=time.time())
+        save_state(st)
+        return result({"started": True, "pid": 4343, "port": 8081, "engine": "strata"})
+    return fail("unknown op " + str(op))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

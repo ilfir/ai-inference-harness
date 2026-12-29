@@ -1,0 +1,8 @@
+# The image only needs app/ and entrypoint.sh. Everything else stays out of the build context.
+*
+!app/
+!entrypoint.sh
+!BUILD_COMMIT
+app/**/__pycache__
+**/*.pyc
+**/.DS_Store

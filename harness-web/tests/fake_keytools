@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+"""Fake ssh-keyscan / ssh-keygen for harness-web's fingerprint test.
+
+Dispatches on argv[0] (the test symlinks this file as both names). It prints deterministic,
+clearly-fake output so the Settings → Connection fingerprint can be exercised without a real
+host or any real key material.
+"""
+import os
+import sys
+
+name = os.path.basename(sys.argv[0])
+if name == "ssh-keyscan":
+    host = sys.argv[-1]
+    # Not a real key: a placeholder the fake ssh-keygen below never parses.
+    print("%s ssh-ed25519 FAKE-HOST-KEY-DATA" % host)
+else:  # ssh-keygen -lf -
+    sys.stdin.read()
+    print("256 SHA256:FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAFA fake-fixture (ED25519)")

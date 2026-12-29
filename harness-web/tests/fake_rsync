@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""A fake `rsync` for harness-web's tests: records the invocation, never touches anything.
+
+remote.sync() calls rsync to copy inference/, harness/ and client/ to the host. The
+"nothing syncs implicitly" test uses this to prove rsync only ever runs from the explicit
+"Install or update harness on host" button.
+"""
+import os
+import sys
+
+log = os.environ.get("FAKE_RSYNC_LOG", "")
+if log:
+    with open(log, "a") as f:
+        f.write("rsync\t%s\n" % "\t".join(sys.argv[1:]))
+sys.exit(0)
