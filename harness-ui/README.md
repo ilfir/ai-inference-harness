@@ -225,6 +225,19 @@ in Terminal with `uv run ~/.agents/skills/facebook-marketplace/scripts/login.py`
 the Car Search app's sign-in. It only accepts `facebook.com/marketplace/item/<id>` links. When `fetch_url` is given
 one of those links, its result tells the model to use the skill.
 
+## Code mode in Claude CLI
+
+`claude-codemode.sh` starts Claude CLI with `execute_code` as its only tool; `codemode_mcp.py` is the MCP server behind
+it, and works with other MCP clients too. Run it from the folder the file tools may use:
+
+```bash
+/path/to/ai-inference-harness/harness-ui/claude-codemode.sh
+```
+
+It needs Node.js, and the model comes from your Claude CLI settings. Web search uses the sources saved in the app (or the
+file `AIH_UI_SETTINGS` points to), otherwise DuckDuckGo. Server options go in `CODEMODE_ARGS`, for example
+`CODEMODE_ARGS="--no-web"`, `--no-files`, `--no-skills` or `--folder ~/notes`.
+
 ## Folder access
 
 A chat can be given one folder on this Mac that the model may read and save files in. On the Chat tab, the folder bar above the message box: **Choose

@@ -5,7 +5,7 @@
 or simply harness-ui/claude-codemode.sh, which also turns off Claude CLI's built-in tools so the model works only
 through execute_code. Offers one tool, execute_code: the model writes JavaScript that calls the harness's own tools
 (file tools on --folder, web tools, skills) as `await tools.NAME({...})`, run by codemode.py in the same Node
-sandbox as harness-ui's Code mode. Speaks MCP over stdio (newline-delimited JSON-RPC 2.0). Standard library only;
+sandbox as harness-ui's Code mode. Web search uses the sources saved in the app's settings. Speaks MCP over stdio (newline-delimited JSON-RPC 2.0). Standard library only;
 nothing on the inference machine changes.
 """
 
@@ -28,6 +28,8 @@ OUT = sys.stdout
 sys.stdout = sys.stderr      # stray prints from tool code must not corrupt the protocol stream
 WLOCK = threading.Lock()
 PROTOCOL = "2025-06-18"
+SETTINGS = [Path.home() / "Library/Application Support/AI Harness/settings.json",   # the Mac app
+            Path(__file__).resolve().parent / "settings.json"]                      # server.py run from the repo
 
 
 def send(msg):
@@ -36,11 +38,28 @@ def send(msg):
         OUT.flush()
 
 
+def load_search_settings():
+    """Use the web search sources saved in the app; with none saved, webtools keeps its DuckDuckGo default."""
+    env = os.environ.get("AIH_UI_SETTINGS")
+    for path in [Path(env)] if env else SETTINGS:
+        try:
+            saved = json.loads(path.read_text())
+            search, url = saved.get("search") or {}, saved.get("searxng_url", "")
+            if search or url:
+                webtools.configure(dict(search, searxng_url=url))
+                return
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError, TypeError, AttributeError) as e:
+            print("codemode_mcp: ignoring %s: %s" % (path, e), file=sys.stderr)
+
+
 def setup(args):
-    """The inner tools, the hint text and the dispatch function for execute_code."""
+    """For execute_code: inner tool names, dispatch function, tool reference and the web / file / skill hints."""
     tools, hints = [], []
     folder = None
     if not args.no_web:
+        load_search_settings()
         tools += webtools.TOOLS
         hints.append(webtools.SYSTEM_HINT.format(date=datetime.date.today().isoformat()))
     if not args.no_files:
@@ -61,8 +80,7 @@ def setup(args):
             return json.loads(skills.call(name, a))
         return json.loads(webtools.call(name, a))
 
-    hints.append(codemode.system_hint(tools))
-    return names, dispatch, "\n\n".join(hints)
+    return names, dispatch, codemode.system_hint(tools), "\n\n".join(hints)
 
 
 def main():
@@ -71,12 +89,19 @@ def main():
     ap.add_argument("--no-web", action="store_true", help="no web_search / image_search / fetch_url")
     ap.add_argument("--no-files", action="store_true", help="no file tools")
     ap.add_argument("--no-skills", action="store_true", help="no skills")
+    ap.add_argument("--print-hint", action="store_true",
+                    help="print the web, file and skill instructions for the client's system prompt, then exit")
     args = ap.parse_args()
     if not codemode.available():
         raise SystemExit("codemode_mcp: code mode needs Node.js (node not found)")
-    names, dispatch, hint = setup(args)
+    names, dispatch, reference, hints = setup(args)
+    if args.print_hint:
+        OUT.write(hints + "\n")
+        return
     spec = codemode.TOOLS[0]["function"]
-    tool = {"name": spec["name"], "description": spec["description"] + "\n\n" + hint,
+    # Claude CLI cuts long tool descriptions (at about 4,100 characters when measured), so the tool reference goes
+    # first; claude-codemode.sh puts the hints in the system prompt as well (--print-hint).
+    tool = {"name": spec["name"], "description": "\n\n".join([spec["description"], reference, hints]),
             "inputSchema": spec["parameters"]}
 
     def handle(msg):

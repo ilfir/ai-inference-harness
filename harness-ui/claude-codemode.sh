@@ -11,8 +11,13 @@ PY=$(command -v python3 || echo /usr/bin/python3)
 SERVER_ARGS=$(printf '"%s"' "$HERE/codemode_mcp.py")
 for a in $CODEMODE_ARGS; do SERVER_ARGS="$SERVER_ARGS,$(printf '"%s"' "$a")"; done
 CONFIG=$(printf '{"mcpServers":{"codemode":{"command":"%s","args":[%s]}}}' "$PY" "$SERVER_ARGS")
+# Claude CLI cuts long tool descriptions, so the web, file and skill instructions go in the system prompt.
+# shellcheck disable=SC2086
+HINT=$("$PY" "$HERE/codemode_mcp.py" $CODEMODE_ARGS --print-hint) || exit 1
 # Tool search would hide execute_code behind a placeholder tool that Qwen sometimes calls by mistake.
 export ENABLE_TOOL_SEARCH=false
 exec claude --mcp-config "$CONFIG" --strict-mcp-config --tools "" \
-  --append-system-prompt "Do all work with the mcp__codemode__execute_code tool: write one JavaScript snippet that calls the tools listed in its description, and print only what you need for the answer." \
+  --append-system-prompt "Do all work with the mcp__codemode__execute_code tool: write one JavaScript snippet that calls the tools listed in its description, and print only what you need for the answer. The other tools named below exist only inside those snippets, as await tools.NAME({...}).
+
+$HINT" \
   "$@"
