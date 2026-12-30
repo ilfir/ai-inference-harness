@@ -157,6 +157,11 @@ it; note that check may run `git pull --ff-only` on the host to find out.
 
 - **`.local` hostnames do not resolve inside the container.** Docker's resolver does not see the
   host's mDNS. Use the host's IP address, or add it to `extra_hosts` in the compose file.
+- **`all predefined address pools have been fully subnetted`** when `docker compose up` creates its
+  network: the daemon's default address pools are exhausted (typically many leftover networks). Run
+  `docker network prune -f` and retry. If those networks are still in use, enlarge
+  `default-address-pools` in the Docker daemon config and restart Docker, or pin an explicit subnet
+  for this project's network in `docker-compose.yml`.
 - **Strata overrides are per app.** The Mac app and harness-web each keep their own
   `strata-overrides.json`; changing settings in one does not change the other.
 - **Chromium sandbox.** The page reader runs Chromium with `--no-sandbox` by default
