@@ -370,6 +370,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
+# Served without a session, so the login page can show its icon. Exact paths only.
+PUBLIC_ICONS = ("/favicon.png", "/apple-touch-icon.png")
+
+
 
     def _bytes(self, data, mime):
         self.send_response(200)
@@ -444,6 +448,8 @@ class Handler(BaseHTTPRequestHandler):
             STATE.auth.logout(self._token())
             self._json({"ok": True}, headers={"Set-Cookie": STATE.auth.clear_cookie()})
             return
+            if method == "GET" and path in PUBLIC_ICONS:   # the login page's tab icon
+                return self._static(path)
         if method != "GET" and not self._guard():
             return
         if path.startswith("/api/"):

@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import unittest
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -80,6 +81,12 @@ class RouteProtectionTest(unittest.TestCase):
         for path in ("/app.js", "/style.css", "/markdown.js", "/index.html"):
             self.assertEqual(self.s.request("GET", path, raw=True, follow_redirects=False)[0], 302, path)
 
+    def test_icons_need_no_session(self):
+        for path in ("/favicon.png", "/apple-touch-icon.png"):
+            with urllib.request.urlopen(self.s.base + path) as r:
+                self.assertEqual(r.headers.get("Content-Type"), "image/png", path)
+                self.assertTrue(r.read().startswith(b"\x89PNG"), path)
+
     def test_login_wrong_password(self):
         status, body = self.s.login("nope")
         self.assertEqual(status, 401)
@@ -97,7 +104,6 @@ class RouteProtectionTest(unittest.TestCase):
         self.assertEqual(self.s.get("/api/config")[0], 401)
 
     def test_cookie_flags(self):
-        import urllib.request
 
         req = urllib.request.Request(self.s.base + "/login", data=b'{"password":"s3cret"}', method="POST")
         req.add_header("Content-Type", "application/json")
@@ -109,7 +115,6 @@ class RouteProtectionTest(unittest.TestCase):
         self.assertNotIn("Secure", cookie)   # plain HTTP: Secure would lock the cookie out
 
     def test_secure_cookie_behind_https_proxy(self):
-        import urllib.request
 
         req = urllib.request.Request(self.s.base + "/login", data=b'{"password":"s3cret"}', method="POST")
         req.add_header("Content-Type", "application/json")

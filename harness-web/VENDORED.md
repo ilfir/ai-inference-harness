@@ -34,7 +34,7 @@ default 16, slider to 32, server cap 64 — not the README's 8).
 The largest change. Kept: the routing shape, `run_op`/ops.py protocol, `_chat`/`_tool_loop` (tool
 rounds, length cut-off, disconnect handling, round-limit warning), the bench proxy, chats/images/
 layout/skills routes, the cross-origin guard, and the localhost→network bind change. Added or changed:
-- **Auth** (`auth.py`): every route except `/login`, its page and `/healthz` needs a session; login,
+- **Auth** (`auth.py`): every route except `/login`, its page, the two icon files and `/healthz` needs a session; login,
   logout, rate limiting, `HttpOnly`/`SameSite=Strict`/`Secure`-over-HTTPS cookie. Refuses to start
   without a password unless `HARNESS_AUTH=off`.
 - **Two connection modes** (`State.mode`): `ssh` (as the Mac app) and `api` (base URL + optional key;
