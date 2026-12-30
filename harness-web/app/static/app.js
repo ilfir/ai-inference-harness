@@ -848,7 +848,7 @@ async function deleteChat(id, title) {
 async function send() {
   const text = $("chat-text").value.trim();
   if ((!text && !attachments.length) || gen) return;
-  if (attachments.length && !visionOK()) return toast("The running model can't read images. Start a profile with vision (such as qwen4-35b-a3b), or in API-only mode tick the vision box in Settings → Connection.", true);
+  if (attachments.length && !visionOK()) return toast(noVisionMsg(), true);
   if (attachments.some((a) => !a.id)) return toast("Still preparing the image…");
   const images = attachments.map((a) => a.id);
   attachments = []; renderAttachments();
@@ -965,12 +965,15 @@ const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 let attachments = [];   // [{preview, id}] for the next message; id is null while uploading
 
 const visionOK = () => !!(st && st.backend && st.backend.flags && st.backend.flags.vision);
+const noVisionMsg = () => !(st && st.backend) ? "The backend isn't answering yet, so images can't be attached."
+  : st.api_mode ? "The backend says its model can't read images, or doesn't say. If it can, tick \"The running model can read images\" in Settings → Connection."
+  : "The running model can't read images. Start a profile with vision (such as qwen4-35b-a3b).";
 
 function syncAttach() {
   const ok = visionOK();
   $("chat-image").disabled = !ok;
   $("chat-image").title = ok ? "Attach images (or paste / drop them here)"
-    : "The running model can't read images. Start a profile with vision (such as qwen4-35b-a3b), or in API-only mode tick the vision box in Settings → Connection.";
+    : noVisionMsg();
 }
 
 function imageRow(ids) {
@@ -999,7 +1002,7 @@ async function shrinkImage(file) {
 async function addImages(files) {
   files = [...files].filter((f) => IMAGE_TYPES.includes(f.type));
   if (!files.length) return toast("Only JPEG, PNG, WebP or GIF images can be attached.", true);
-  if (!visionOK()) return toast("The running model can't read images. Start a profile with vision (such as qwen4-35b-a3b), or in API-only mode tick the vision box in Settings → Connection.", true);
+  if (!visionOK()) return toast(noVisionMsg(), true);
   for (const f of files) {
     const a = { preview: null, id: null };
     try {

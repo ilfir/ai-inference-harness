@@ -1,7 +1,9 @@
 """The two connection modes, and the rule that nothing ever syncs to the host implicitly."""
 
+import json
 import sys
 import unittest
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -31,6 +33,14 @@ class ApiModeTest(unittest.TestCase):
         self.assertTrue(b["flags"]["vision"])          # from /props
         self.assertEqual(b["stats"]["decode_tps"], 50.0)   # from the JSON /metrics
         self.assertIsNone(view["memory"])
+
+    def test_vision_and_context_from_llama_cpp_props(self):
+        for vision in (True, False):
+            req = urllib.request.Request(self.backend.url + "/_control", method="POST",
+                                         data=json.dumps({"llama_props": True, "vision": vision}).encode())
+            urllib.request.urlopen(req).close()
+            flags = self.s.get("/api/status")[1]["backend"]["flags"]
+            self.assertEqual((flags["vision"], flags["ctx"]), (vision, 4096))
 
     def test_status_when_backend_down(self):
         self.backend.stop()

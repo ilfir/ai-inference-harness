@@ -268,6 +268,28 @@ def _api_stats():
                      "prefill_tps": pn / ps if pn and ps else None}}
 
 
+def _reported_vision(props, models):
+    """True/False when the backend says whether the model reads images, None when it doesn't say.
+    llama.cpp puts it in /props under modalities; Strata as a top-level flag; /v1/models is the fallback."""
+    props = props if isinstance(props, dict) else {}
+    modalities = props.get("modalities")
+    for v in (props.get("vision"), modalities.get("vision") if isinstance(modalities, dict) else None):
+        if isinstance(v, bool):
+            return v
+    data = models.get("data") if isinstance(models, dict) else None
+    first = data[0] if isinstance(data, list) and data and isinstance(data[0], dict) else {}
+    arch = first.get("architecture")
+    inputs = arch.get("input_modalities") if isinstance(arch, dict) else None
+    return "image" in inputs if isinstance(inputs, list) else None
+
+
+def _reported_ctx(props):
+    """Context size: top-level in Strata's /props, under default_generation_settings in llama.cpp's."""
+    props = props if isinstance(props, dict) else {}
+    gen = props.get("default_generation_settings")
+    return props.get("n_ctx") or (gen.get("n_ctx") if isinstance(gen, dict) else None)
+
+
 def api_status():
     """The dashboard's status view, assembled from what an OpenAI-compatible backend exposes."""
     base = STATE.api_url
@@ -300,10 +322,8 @@ def api_status():
             loaded = health.get("status") == "ok"
         elif "loaded" in health:
             loaded = bool(health.get("loaded"))
-    vision = None
-    if isinstance(props, dict) and isinstance(props.get("vision"), bool):
-        vision = props["vision"]
-    elif isinstance(STATE.api_vision, bool):
+    vision = _reported_vision(props, models)
+    if vision is None and isinstance(STATE.api_vision, bool):
         vision = STATE.api_vision
     port = urlparse(base).port or (443 if base.startswith("https") else 80)
     out["backend"] = {
@@ -311,7 +331,7 @@ def api_status():
         "port": port, "health": "ok" if (loaded or models) else "loading",
         "busy_slots": sum(1 for x in slots if isinstance(x, dict) and x.get("is_processing")),
         "slots": len(slots) if isinstance(slots, list) else 0,
-        "flags": {"vision": bool(vision), "ctx": (props or {}).get("n_ctx"), "auth": bool(STATE.api_key)},
+        "flags": {"vision": bool(vision), "ctx": _reported_ctx(props), "auth": bool(STATE.api_key)},
         "stats": _api_stats(), "settings_changed": False, "version": (props or {}).get("version"),
     }
     return out
@@ -350,6 +370,10 @@ def run_tool(name, arguments, folder, inner=None):
     return result, parsed, summary
 
 
+# Served without a session, so the login page can show its icon. Exact paths only.
+PUBLIC_ICONS = ("/favicon.png", "/apple-touch-icon.png")
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "harness-web"
     # HTTP/1.0 like the Mac app: every response ends with the connection closing, which is what the
@@ -370,10 +394,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
-# Served without a session, so the login page can show its icon. Exact paths only.
-PUBLIC_ICONS = ("/favicon.png", "/apple-touch-icon.png")
-
-
 
     def _bytes(self, data, mime):
         self.send_response(200)
@@ -428,6 +448,8 @@ PUBLIC_ICONS = ("/favicon.png", "/apple-touch-icon.png")
         if STATE.auth.enabled and not self._authed():
             if method == "GET" and path in ("/login", "/login.html"):
                 return self._static("login.html")
+            if method == "GET" and path in PUBLIC_ICONS:   # the login page's tab icon
+                return self._static(path)
             if method == "GET" and path == "/healthz":
                 return self._json({"ok": True})
             if method == "POST" and path == "/login":
@@ -448,8 +470,6 @@ PUBLIC_ICONS = ("/favicon.png", "/apple-touch-icon.png")
             STATE.auth.logout(self._token())
             self._json({"ok": True}, headers={"Set-Cookie": STATE.auth.clear_cookie()})
             return
-            if method == "GET" and path in PUBLIC_ICONS:   # the login page's tab icon
-                return self._static(path)
         if method != "GET" and not self._guard():
             return
         if path.startswith("/api/"):

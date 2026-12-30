@@ -7,7 +7,7 @@ Serves what llama-server / Strata serve, so the UI's API-only mode has something
     GET  /slots                  ?busy=N marks N slots processing
     GET  /metrics                JSON totals (the Strata shape) or Prometheus text with ?prom=1
     GET  /props                  {"vision": ..., "n_ctx": ..., "version": ...}; vision from FAKE_VISION or POST /_control
-    POST /_control               {"vision": bool, "model": str} — for tests that flip behaviour
+    POST /_control               {"vision": bool, "model": str, "llama_props": bool} — for tests that flip behaviour
     POST /v1/chat/completions    streaming SSE or plain JSON, driven by the conversation:
 
       - the last user message containing "USE TOOL <name>" makes the model call that tool once,
@@ -26,7 +26,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-STATE = {"vision": False, "model": "fake-model", "strata": False, "requests": 0}
+STATE = {"vision": False, "model": "fake-model", "strata": False, "requests": 0, "llama_props": False}
 LOCK = threading.Lock()
 
 REPLY = ("This is a fake backend reply. The question was: {q}\n\n"
@@ -152,6 +152,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"totals": {"requests": 3, "output_tokens": 900, "decode_ms": 18000,
                                                "drafts_offered": 100, "drafts_accepted": 60},
                                     "engine": {"version": "fake-1.0"}, "requests": []})
+        if u.path == "/props" and STATE["llama_props"]:   # the shape llama.cpp's llama-server sends
+            return self._send(200, {"default_generation_settings": {"n_ctx": 4096},
+                                    "modalities": {"vision": STATE["vision"], "video": False, "audio": False}})
         if u.path == "/props":
             return self._send(200, {"vision": STATE["vision"], "n_ctx": 4096, "version": "fake-1.0",
                                     "model_path": "/models/fake.gguf"})
@@ -168,6 +171,8 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 if "vision" in body:
                     STATE["vision"] = bool(body["vision"])
+                if "llama_props" in body:
+                    STATE["llama_props"] = bool(body["llama_props"])
                 if "model" in body:
                     STATE["model"] = str(body["model"])
             return self._send(200, {"ok": True, "state": STATE})
