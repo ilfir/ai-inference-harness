@@ -124,7 +124,7 @@ location / {
     proxy_buffering off;          # essential for the chat stream
     proxy_cache off;
     proxy_read_timeout 3600s;     # a long generation must not be cut off
-    proxy_set_header Host $host;
+    proxy_set_header Host $http_host;   # keeps the port; $host drops it and login fails with "cross-origin request refused"
     # If the proxy terminates TLS, tell the app so it sets the Secure cookie flag:
     proxy_set_header X-Forwarded-Proto https;
 }
